@@ -1,0 +1,34 @@
+# Assignment docs (local reference only, not part of submission)
+assignment-docs/
+
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.local
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+instance/
+data/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Test coverage
+coverage/
