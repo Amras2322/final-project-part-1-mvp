@@ -5,6 +5,7 @@
   "main": "src/server.js",
   "scripts": {
     "setup": "node scripts/setup.js",
+    "seed": "node scripts/seed.js",
     "test": "jest --forceExit",
     "start": "node src/server.js"
   },
