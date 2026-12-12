@@ -4,6 +4,7 @@
   "description": "A REST API to track board game plays: who played, with whom, and who won. Supports named guests (players without accounts) and zero, one, or multiple winners per game — ties, cooperative wins, and unfinished matches included.",
   "main": "src/server.js",
   "scripts": {
+    "setup": "node scripts/setup.js",
     "test": "jest --forceExit",
     "start": "node src/server.js"
   },
