@@ -1,25 +1,27 @@
 // Shared helpers for the route files.
-// Step 5/6 move the error format into centralized middleware.
-// For Step 4, each route catches its own errors and calls sendError.
+// Routes throw errors. The central error handler formats them.
+// (Express 5 sends rejected async handlers to error middleware automatically.)
 
-function sendError(res, error) {
-  if (error.name === 'SequelizeValidationError'
-    || error.name === 'SequelizeUniqueConstraintError') {
-    const messages = error.errors.map((e) => e.message);
-    return res.status(400).json({ error: messages.join('; ') });
-  }
-  if (error.name === 'SequelizeForeignKeyConstraintError') {
-    return res.status(400).json({ error: 'Referenced record does not exist' });
-  }
-  console.error(error);
-  return res.status(500).json({ error: 'Internal server error' });
+function httpError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
 }
 
-function parseId(req, res) {
-  const id = Number(req.params.id);
+// Route params such as /api/games/:id must be positive integers.
+function parseId(value) {
+  const id = Number(value);
   if (!Number.isInteger(id) || id < 1) {
-    res.status(400).json({ error: 'Invalid id' });
-    return null;
+    throw httpError(400, 'Invalid id');
+  }
+  return id;
+}
+
+// Query filters such as ?game_id=2 must be positive integers too.
+function parseQueryId(value, name) {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) {
+    throw httpError(400, `Invalid ${name} filter`);
   }
   return id;
 }
@@ -31,4 +33,6 @@ function publicUser(user) {
   return values;
 }
 
-module.exports = { sendError, parseId, publicUser };
+module.exports = {
+  httpError, parseId, parseQueryId, publicUser,
+};

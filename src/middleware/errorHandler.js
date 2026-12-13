@@ -1,28 +1,48 @@
 // Central error-handling middleware. Express recognizes it by the 4 parameters.
-// Anything a route passes to next(error) lands here.
-// JSON body parsing errors land here too: they occur before any route runs.
+// Routes throw errors, or pass them with next(error). Everything lands here,
+// and every client response is JSON with an { error: message } shape.
 //
-// I'll expand on this more later, God willing. Routes use it now as the safety net
-// for errors they don't catch themselves.
+// Status mapping:
+//   400  malformed JSON, validation failures, bad references, invalid filters
+//   404  unknown route, missing record (routes throw these with httpError)
+//   409  unique-constraint conflicts (duplicate username, duplicate game title)
+//   500  database and unexpected errors (details logged server-side only)
 
 function errorHandler(error, req, res, next) {
+  if (res.headersSent) {
+    return next(error);
+  }
+
   // Malformed JSON in the request body (from express.json()).
   if (error.type === 'entity.parse.failed' || (error instanceof SyntaxError && 'body' in error)) {
     return res.status(400).json({ error: 'Malformed JSON in request body' });
   }
 
-  // Sequelize validation and unique-constraint errors.
-  if (error.name === 'SequelizeValidationError'
-    || error.name === 'SequelizeUniqueConstraintError') {
+  // Model validation defined in the Sequelize models.
+  if (error.name === 'SequelizeValidationError') {
     const messages = error.errors.map((e) => e.message);
     return res.status(400).json({ error: messages.join('; ') });
+  }
+
+  // Duplicate unique values conflict with existing records.
+  if (error.name === 'SequelizeUniqueConstraintError') {
+    const fields = error.errors.map((e) => e.message);
+    return res.status(409).json({ error: fields.join('; ') });
   }
 
   if (error.name === 'SequelizeForeignKeyConstraintError') {
     return res.status(400).json({ error: 'Referenced record does not exist' });
   }
 
-  // Errors that carry their own HTTP status (for example the 404 handler).
+  // Database connection and database failures: log details, hide them from clients.
+  if (error.name.startsWith('SequelizeConnection')
+    || error.name === 'SequelizeAccessDeniedError'
+    || error.name === 'SequelizeDatabaseError') {
+    console.error(error);
+    return res.status(500).json({ error: 'Database error' });
+  }
+
+  // Errors that carry their own HTTP status (404s, 409s, invalid filters).
   if (Number.isInteger(error.status)) {
     return res.status(error.status).json({ error: error.message });
   }
