@@ -23,6 +23,7 @@ const Game = sequelize.define('Game', {
     type: DataTypes.INTEGER,
     allowNull: false,
     validate: {
+      isInt: { msg: 'Minimum players must be a whole number' },
       min: { args: [1], msg: 'Minimum players must be at least 1' },
     },
   },
@@ -30,6 +31,7 @@ const Game = sequelize.define('Game', {
     type: DataTypes.INTEGER,
     allowNull: false,
     validate: {
+      isInt: { msg: 'Maximum players must be a whole number' },
       min: { args: [1], msg: 'Maximum players must be at least 1' },
     },
   },

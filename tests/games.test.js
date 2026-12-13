@@ -62,6 +62,14 @@ describe('POST /api/games', () => {
     expect(res.body.error).toMatch(/maximum players/i);
   });
 
+  test('rejects a non-integer player count with 400', async () => {
+    const res = await request(app)
+      .post('/api/games')
+      .send({ title: 'Fractional', min_players: 2.7, max_players: 4 })
+      .expect(400);
+    expect(res.body.error).toMatch(/whole number/i);
+  });
+
   test('rejects a duplicate title with 409', async () => {
     await request(app)
       .post('/api/games')

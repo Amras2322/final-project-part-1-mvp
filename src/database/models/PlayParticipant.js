@@ -31,6 +31,9 @@ const PlayParticipant = sequelize.define('PlayParticipant', {
   score: {
     type: DataTypes.INTEGER,
     allowNull: true,
+    validate: {
+      isInt: { msg: 'Score must be a whole number' },
+    },
   },
   faction: {
     type: DataTypes.STRING,

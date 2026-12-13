@@ -55,6 +55,11 @@ describe('Play session CRUD', () => {
       .expect(400);
   });
 
+  test('rejects an invalid play_date with 400', async () => {
+    const res = await postPlay({ play_date: '2026-02-31' }).expect(400);
+    expect(res.body.error).toMatch(/valid date/i);
+  });
+
   test('gets one session with participants', async () => {
     await makeParticipant({ id: sessionId }, { user_id: john.id, guest_name: null, score: 10, is_winner: true });
     const res = await request(app).get(`/api/plays/${sessionId}`).expect(200);
@@ -126,6 +131,14 @@ describe('Nested participants', () => {
       .post(`/api/plays/${session.id}/participants`)
       .send({ user_id: 9999 })
       .expect(400);
+  });
+
+  test('rejects a non-integer score with 400', async () => {
+    const res = await request(app)
+      .post(`/api/plays/${session.id}/participants`)
+      .send({ guest_name: 'X', score: 'abc' })
+      .expect(400);
+    expect(res.body.error).toMatch(/whole number/i);
   });
 
   test('lists participants for a session', async () => {
