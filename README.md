@@ -157,7 +157,7 @@ Tests use an in-memory SQLite database. They never touch the dev database.
 
 Collection file: `postman/board-game-tracker.postman_collection.json` (34 requests, 6 folders).
 
-Public Postman collection + documentation available [here.](https://www.postman.com/amras2322-e7ee2cd5-7712925/final-project-board-game-tracker/collection/yih0u6m/board-game-play-tracker-api?action=share&amp;creator=60204166&amp;sideView=variables)
+Public Postman collection + documentation available [here.](https://documenter.getpostman.com/view/60204166/2sBYPy2BRx)
 
 Run it from the CLI:
 
