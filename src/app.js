@@ -1,20 +1,29 @@
 const express = require('express');
+const logger = require('./middleware/logger');
+const errorHandler = require('./middleware/errorHandler');
 const gamesRouter = require('./routes/games');
 const usersRouter = require('./routes/users');
 const playsRouter = require('./routes/plays');
 
 const app = express();
 
-// Step 4 needs JSON body parsing. Step 5 adds logging and error middleware.
+// Middleware order matters: log first, then parse bodies, then routes.
+app.use(logger);
 app.use(express.json());
 
 app.use('/api/games', gamesRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/plays', playsRouter);
 
-// Placeholder 404. Step 6 replaces this with centralized error handling.
-app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' });
+// Unknown routes become a 404 error, formatted by the error handler below.
+app.use((req, res, next) => {
+  const error = new Error('Route not found');
+  error.status = 404;
+  next(error);
 });
+
+// I'll expand on this later. It already catches body-parser
+// and any uncaught route errors, so clients always get JSON.
+app.use(errorHandler);
 
 module.exports = app;
