@@ -60,7 +60,7 @@ Four resources with foreign-key relationships:
 | User | `username`, `display_name`, `password_hash`, `role` | Username required and unique. Role is `user` or `admin`. |
 | Game | `title`, `publisher`, `min_players`, `max_players`, `is_cooperative` | Title required and unique. Max players must not be below min players. |
 | PlaySession | `play_date`, `notes`, `location`, `game_id`, `logged_by` | Date required (`YYYY-MM-DD`). Game and logger must exist. |
-| PlayParticipant | `session_id`, `user_id`, `guest_name`, `score`, `faction`, `is_winner` | Needs `user_id` or `guest_name`. User id is null for guests. |
+| PlayParticipant | `session_id`, `user_id`, `guest_name`, `score`, `faction`, `is_winner` | Exactly one of `user_id` or `guest_name`. One row per player per session. |
 
 Relationships:
 
@@ -82,7 +82,7 @@ Seed data holds 4 users, 5 games, 8 play sessions, and 24 participants. It shows
 |---|---|
 | `400` | Validation failure, malformed JSON, invalid id or filter, bad reference |
 | `404` | Missing record or unknown route |
-| `409` | Duplicate username or title; delete blocked by recorded plays |
+| `409` | Duplicate username or title; the same player twice in one session; delete blocked by recorded plays |
 | `500` | Database or unexpected error (details stay server-side) |
 
 ## Endpoints

@@ -45,12 +45,23 @@ const PlayParticipant = sequelize.define('PlayParticipant', {
     defaultValue: false,
   },
 }, {
+  // One row per player per session. SQLite treats NULLs as distinct,
+  // so guest rows (user_id NULL) and user rows (guest_name NULL)
+  // do not conflict with each other.
+  indexes: [
+    { unique: true, fields: ['session_id', 'user_id'] },
+    { unique: true, fields: ['session_id', 'guest_name'] },
+  ],
   validate: {
     hasUserOrGuest() {
+      const hasUser = this.user_id !== null && this.user_id !== undefined;
       const hasGuest = typeof this.guest_name === 'string'
         && this.guest_name.trim().length > 0;
-      if (!this.user_id && !hasGuest) {
+      if (!hasUser && !hasGuest) {
         throw new Error('Participant requires a user_id or a guest_name');
+      }
+      if (hasUser && hasGuest) {
+        throw new Error('Participant must be a user or a guest, not both');
       }
     },
   },

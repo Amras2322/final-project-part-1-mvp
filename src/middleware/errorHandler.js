@@ -26,8 +26,15 @@ function errorHandler(error, req, res, next) {
 
   // Duplicate unique values conflict with existing records.
   if (error.name === 'SequelizeUniqueConstraintError') {
-    const fields = error.errors.map((e) => e.message);
-    return res.status(409).json({ error: fields.join('; ') });
+    // One player per session: say which player already exists.
+    if (error.fields && error.fields.includes('session_id')) {
+      const message = error.fields.includes('user_id')
+        ? 'This user is already a participant in this session'
+        : 'This guest name is already a participant in this session';
+      return res.status(409).json({ error: message });
+    }
+    const messages = error.errors.map((e) => e.message);
+    return res.status(409).json({ error: messages.join('; ') });
   }
 
   if (error.name === 'SequelizeForeignKeyConstraintError') {

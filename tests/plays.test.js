@@ -126,6 +126,34 @@ describe('Nested participants', () => {
     expect(res.body.error).toMatch(/user_id or a guest_name/i);
   });
 
+  test('rejects a participant that is both a user and a guest', async () => {
+    const res = await request(app)
+      .post(`/api/plays/${session.id}/participants`)
+      .send({ user_id: john.id, guest_name: 'Both' })
+      .expect(400);
+    expect(res.body.error).toMatch(/not both/i);
+  });
+
+  test('rejects the same guest name twice in one session', async () => {
+    const res = await request(app)
+      .post(`/api/plays/${session.id}/participants`)
+      .send({ guest_name: 'Jamie' })
+      .expect(409);
+    expect(res.body.error).toMatch(/already a participant/i);
+  });
+
+  test('rejects the same user twice in one session', async () => {
+    await request(app)
+      .post(`/api/plays/${session.id}/participants`)
+      .send({ user_id: john.id })
+      .expect(201);
+    const res = await request(app)
+      .post(`/api/plays/${session.id}/participants`)
+      .send({ user_id: john.id })
+      .expect(409);
+    expect(res.body.error).toMatch(/already a participant/i);
+  });
+
   test('rejects an unknown user_id with 400', async () => {
     await request(app)
       .post(`/api/plays/${session.id}/participants`)
@@ -143,7 +171,7 @@ describe('Nested participants', () => {
 
   test('lists participants for a session', async () => {
     const res = await request(app).get(`/api/plays/${session.id}/participants`).expect(200);
-    expect(res.body).toHaveLength(1);
+    expect(res.body.map((p) => p.guest_name)).toContain('Jamie');
   });
 
   test('returns 404 for participants of a missing session', async () => {
@@ -170,6 +198,6 @@ describe('Nested participants', () => {
   test('deletes a participant with 204', async () => {
     await request(app).delete(`/api/plays/${session.id}/participants/${guest.id}`).expect(204);
     const res = await request(app).get(`/api/plays/${session.id}/participants`).expect(200);
-    expect(res.body).toHaveLength(0);
+    expect(res.body.map((p) => p.id)).not.toContain(guest.id);
   });
 });
