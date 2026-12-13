@@ -34,6 +34,13 @@ const User = sequelize.define('User', {
     type: DataTypes.ENUM('user', 'admin'),
     allowNull: false,
     defaultValue: 'user',
+    validate: {
+      // SQLite stores ENUM as text and does not enforce the list. Validate here.
+      isIn: {
+        args: [['user', 'admin']],
+        msg: 'Role must be user or admin',
+      },
+    },
   },
 });
 

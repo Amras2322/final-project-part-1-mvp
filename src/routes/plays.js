@@ -157,7 +157,12 @@ router.post('/:id/participants', async (req, res) => {
   } = req.body || {};
   await assertUserExists(user_id);
   const participant = await PlayParticipant.create({
-    session_id: session.id, user_id, guest_name, score, faction, is_winner,
+    session_id: session.id,
+    user_id: user_id ?? null,
+    guest_name: guest_name ?? null,
+    score: score ?? null,
+    faction: faction ?? null,
+    is_winner: is_winner ?? false,
   });
   res.status(201).json(participant);
 });
