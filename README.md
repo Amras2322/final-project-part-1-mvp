@@ -7,58 +7,173 @@ winners per game — ties, cooperative wins, and unfinished matches included.
 **Course:** Application Development I: Backend (Rize / OKWU)
 **Assignment:** Final Project Part 1 — MVP
 
-> Status: scaffolding in progress. Sections marked *(placeholder)* fill in
-> once the matching step is complete.
-
 ## Technologies
 
-- Node.js + Express
+- Node.js + Express 5
 - Sequelize ORM + SQLite
 - Jest + Supertest (tests)
+- Postman CLI (collection tests)
 
-## Quick start *(placeholder)*
+## Quick start
 
-```bash
-npm install
-npm run setup
-npm run seed
-npm start
-```
+Prerequisites: Node.js 18 or newer.
 
-## Project structure *(placeholder)*
+1. Clone the repository.
+2. Install dependencies: `npm install`
+3. Copy the example environment file: `cp .env.example .env`
+4. Create the database tables: `npm run setup`
+5. Load the sample data: `npm run seed`
+6. Start the server: `npm start`
+7. Open `http://localhost:3000/api/games` in a browser or Postman.
+
+> Warning: `npm run seed` drops and recreates all tables. Run it again to reset the sample data.
+
+## Scripts
+
+| Command | Effect |
+|---|---|
+| `npm run setup` | Create database tables |
+| `npm run seed` | Drop tables, recreate them, insert sample data |
+| `npm start` | Start the API server on `PORT` (default 3000) |
+| `npm test` | Run the Jest test suite (45 tests, in-memory database) |
+
+## Project structure
 
 ```
 src/
-  database/models/   Sequelize models
-  routes/            Express routers
-  middleware/        Logging and error handling
-scripts/             Setup and seed scripts
-tests/               Jest + Supertest suites
+  app.js               Express app: middleware and route mounts
+  server.js            Server entry point
+  database/models/     Sequelize models and associations
+  routes/              Express routers (games, users, plays, helpers)
+  middleware/          Request logger and central error handler
+scripts/               Setup and seed scripts
+tests/                 Jest + Supertest suites
+postman/               Postman collection (34 requests)
 ```
 
-## API endpoints *(placeholder)*
+## Data model
 
-| Resource | Base path |
-|----------|-----------|
-| Games | `/api/games` |
-| Users | `/api/users` |
-| Play sessions | `/api/plays` |
-| Participants | `/api/plays/:id/participants` |
+Four resources with foreign-key relationships:
 
-Full endpoint documentation (methods, bodies, responses) arrives in Step 9.
+| Model | Fields | Rules |
+|---|---|---|
+| User | `username`, `display_name`, `password_hash`, `role` | Username required and unique. Role is `user` or `admin`. |
+| Game | `title`, `publisher`, `min_players`, `max_players`, `is_cooperative` | Title required and unique. Max players must not be below min players. |
+| PlaySession | `play_date`, `notes`, `location`, `game_id`, `logged_by` | Date required (`YYYY-MM-DD`). Game and logger must exist. |
+| PlayParticipant | `session_id`, `user_id`, `guest_name`, `score`, `faction`, `is_winner` | Needs `user_id` or `guest_name`. User id is null for guests. |
 
-## Data model *(placeholder)*
+Relationships:
 
-Four resources: Users, Games, PlaySessions, PlayParticipants.
-See `assignment-docs/PLAN.txt` / `REQUIREMENTS.md` for the schema plan.
+- User logs many play sessions (`logged_by`).
+- User joins many sessions as a participant.
+- Game appears in many play sessions.
+- Play session has many participants. Delete cascades to participants.
 
-## Roadmap
+Seed data holds 4 users, 5 games, 8 play sessions, and 24 participants. It shows guest players, a 71–71 tie, a cooperative win, a cooperative loss, and one unfinished game.
 
-- [ ] Step 1 — Repository scaffold
-- [ ] Step 2 — Database models
-- [ ] Step 3 — Seed data
-- [ ] Step 4 — CRUD endpoints
-- [ ] Step 5 — Middleware
-- [ ] Step 6 — Error handling
-- [ ] Step 7 — Tests
-- [ ] Step 9 — Documentation + Postman
+## API conventions
+
+- Base path: `/api`
+- All responses use JSON.
+- Create returns `201`. Update returns `200`. Delete returns `204` with no body.
+- Errors use one shape: `{ "error": "message" }`.
+
+| Status | Meaning |
+|---|---|
+| `400` | Validation failure, malformed JSON, invalid id or filter, bad reference |
+| `404` | Missing record or unknown route |
+| `409` | Duplicate username or title; delete blocked by recorded plays |
+| `500` | Database or unexpected error (details stay server-side) |
+
+## Endpoints
+
+### Games — `/api/games`
+
+| Method | Path | Body / parameters | Success |
+|---|---|---|---|
+| GET | `/api/games` | — | `200` list of games |
+| GET | `/api/games/:id` | — | `200` one game |
+| POST | `/api/games` | `title`, `publisher`, `min_players`, `max_players`, `is_cooperative` | `201` created game |
+| PUT/PATCH | `/api/games/:id` | Any game fields | `200` updated game |
+| DELETE | `/api/games/:id` | — | `204` (409 if plays use the game) |
+
+Example create request:
+
+```json
+{ "title": "Azul", "publisher": "Next Move Games", "min_players": 2, "max_players": 4 }
+```
+
+Example response (`201`):
+
+```json
+{ "id": 6, "title": "Azul", "publisher": "Next Move Games", "min_players": 2, "max_players": 4, "is_cooperative": false }
+```
+
+### Users — `/api/users`
+
+| Method | Path | Body / parameters | Success |
+|---|---|---|---|
+| GET | `/api/users` | — | `200` list (no `password_hash`) |
+| GET | `/api/users/:id` | — | `200` one user |
+| POST | `/api/users` | `username`, `display_name`, `password_hash`, `role` | `201` created user |
+| PUT/PATCH | `/api/users/:id` | Any user fields | `200` updated user |
+| DELETE | `/api/users/:id` | — | `204` (409 if the user has plays) |
+
+Responses never include `password_hash`. Part 1 accepts `password_hash` directly. Part 2 adds register/login with real hashing.
+
+### Play sessions — `/api/plays`
+
+| Method | Path | Body / parameters | Success |
+|---|---|---|---|
+| GET | `/api/plays` | Filters: `game_id`, `logged_by`, `player_id`, `winner`, `date` | `200` list, newest first |
+| GET | `/api/plays/:id` | — | `200` session with game, logger, participants |
+| POST | `/api/plays` | `play_date`, `notes`, `location`, `game_id`, `logged_by` | `201` created session |
+| PUT/PATCH | `/api/plays/:id` | Any session fields | `200` updated session |
+| DELETE | `/api/plays/:id` | — | `204` (participants delete too) |
+
+Example create request:
+
+```json
+{ "play_date": "2026-12-12", "location": "Home", "game_id": 1, "logged_by": 1 }
+```
+
+Example response (`201`, trimmed): the session with nested `game`, `logger`, and `participants` objects.
+
+### Participants — `/api/plays/:id/participants`
+
+| Method | Path | Body / parameters | Success |
+|---|---|---|---|
+| GET | `/api/plays/:id/participants` | — | `200` participants of one session |
+| POST | `/api/plays/:id/participants` | `user_id` or `guest_name`, plus `score`, `faction`, `is_winner` | `201` created participant |
+| PATCH | `/api/plays/:id/participants/:participantId` | Any participant fields | `200` updated participant |
+| DELETE | `/api/plays/:id/participants/:participantId` | — | `204` |
+
+## Tests
+
+Run `npm test`. The suite holds 45 tests in 4 files (games, users, plays, app-level errors).
+Tests use an in-memory SQLite database. They never touch the dev database.
+
+## Postman
+
+Collection file: `postman/board-game-tracker.postman_collection.json` (34 requests, 6 folders).
+
+Run it from the CLI:
+
+```bash
+npm run seed
+npm start
+postman collection run postman/board-game-tracker.postman_collection.json
+```
+
+Result: 34 requests, 34 assertions passed, exit code 0.
+
+Run folder order matters: run the Cleanup folder last. It deletes the test session.
+
+To publish a public documentation link:
+
+1. Import the collection file into your Postman workspace.
+2. Select the collection and choose Share.
+3. Publish the collection documentation and copy the public link.
+4. Paste the public link into the Rize submission.
+
+
