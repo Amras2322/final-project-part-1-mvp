@@ -8,7 +8,8 @@ const PlaySession = sequelize.define('PlaySession', {
     primaryKey: true,
   },
   play_date: {
-    type: DataTypes.DATE,
+    // DATEONLY stores YYYY-MM-DD with no time or timezone shift.
+    type: DataTypes.DATEONLY,
     allowNull: false,
     validate: {
       notEmpty: { msg: 'Play date is required' },
