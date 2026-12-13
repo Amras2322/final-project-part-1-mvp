@@ -43,6 +43,9 @@ const PlayParticipant = sequelize.define('PlayParticipant', {
     type: DataTypes.BOOLEAN,
     allowNull: false,
     defaultValue: false,
+    validate: {
+      isIn: { args: [[true, false]], msg: 'Is winner must be true or false' },
+    },
   },
 }, {
   // One row per player per session. SQLite treats NULLs as distinct,

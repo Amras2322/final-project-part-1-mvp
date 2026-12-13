@@ -70,6 +70,16 @@ describe('POST /api/games', () => {
     expect(res.body.error).toMatch(/whole number/i);
   });
 
+  test('rejects a non-boolean is_cooperative with 400', async () => {
+    const res = await request(app)
+      .post('/api/games')
+      .send({
+        title: 'BadCoop', min_players: 1, max_players: 2, is_cooperative: 'yes',
+      })
+      .expect(400);
+    expect(res.body.error).toMatch(/true or false/i);
+  });
+
   test('rejects a duplicate title with 409', async () => {
     await request(app)
       .post('/api/games')

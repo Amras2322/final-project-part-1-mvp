@@ -35,7 +35,7 @@ Prerequisites: Node.js 18 or newer.
 | `npm run setup` | Create database tables |
 | `npm run seed` | Drop tables, recreate them, insert sample data |
 | `npm start` | Start the API server on `PORT` (default 3000) |
-| `npm test` | Run the Jest test suite (45 tests, in-memory database) |
+| `npm test` | Run the Jest test suite (55 tests, in-memory database) |
 
 ## Project structure
 
@@ -137,7 +137,35 @@ Example create request:
 { "play_date": "2026-12-12", "location": "Home", "game_id": 1, "logged_by": 1 }
 ```
 
-Example response (`201`, trimmed): the session with nested `game`, `logger`, and `participants` objects.
+Example response (`201`):
+
+```json
+{
+  "id": 9,
+  "play_date": "2026-12-12",
+  "notes": null,
+  "location": "Home",
+  "game_id": 1,
+  "logged_by": 1,
+  "game": {
+    "id": 1,
+    "title": "Catan",
+    "publisher": "Catan Studio",
+    "min_players": 3,
+    "max_players": 4,
+    "is_cooperative": false
+  },
+  "logger": {
+    "id": 1,
+    "username": "john",
+    "display_name": "John",
+    "role": "admin"
+  },
+  "participants": []
+}
+```
+
+Use `?winner=false` to list sessions with no winner. Use `?winner=true` to list sessions with at least one winner.
 
 ### Participants — `/api/plays/:id/participants`
 
@@ -150,7 +178,7 @@ Example response (`201`, trimmed): the session with nested `game`, `logger`, and
 
 ## Tests
 
-Run `npm test`. The suite holds 45 tests in 4 files (games, users, plays, app-level errors).
+Run `npm test`. The suite holds 55 tests in 4 files (games, users, plays, app-level errors).
 Tests use an in-memory SQLite database. They never touch the dev database.
 
 ## Postman
@@ -170,12 +198,5 @@ postman collection run postman/board-game-tracker.postman_collection.json
 Result: 34 requests, 34 assertions passed, exit code 0.
 
 NOTE: Folder order matters: run the Cleanup folder last. It deletes the test session.
-
-To publish a public documentation link:
-
-1. Import the collection file into your Postman workspace.
-2. Select the collection and choose Share.
-3. Publish the collection documentation and copy the public link.
-4. Paste the public link into the Rize submission.
 
 

@@ -39,6 +39,9 @@ const Game = sequelize.define('Game', {
     type: DataTypes.BOOLEAN,
     allowNull: false,
     defaultValue: false,
+    validate: {
+      isIn: { args: [[true, false]], msg: 'Is cooperative must be true or false' },
+    },
   },
 }, {
   validate: {

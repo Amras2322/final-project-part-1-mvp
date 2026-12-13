@@ -30,26 +30,37 @@ router.get('/', async (req, res) => {
   if (game_id !== undefined) where.game_id = parseQueryId(game_id, 'game_id');
   if (logged_by !== undefined) where.logged_by = parseQueryId(logged_by, 'logged_by');
 
+  // Each filter on session id is collected, then combined so that
+  // player_id and winner work together instead of overwriting each other.
+  const idFilters = [];
+
   if (player_id !== undefined) {
     const rows = await PlayParticipant.findAll({
       attributes: ['session_id'],
       where: { user_id: parseQueryId(player_id, 'player_id') },
     });
-    where.id = { [Op.in]: [...new Set(rows.map((r) => r.session_id))] };
+    idFilters.push({ [Op.in]: [...new Set(rows.map((r) => r.session_id))] });
   }
 
   if (winner !== undefined) {
     if (winner !== 'true' && winner !== 'false') {
       throw httpError(400, 'Invalid winner filter, use true or false');
     }
+    // Sessions that have at least one winner. winner=false means zero winners.
     const rows = await PlayParticipant.findAll({
       attributes: ['session_id'],
-      where: { is_winner: winner === 'true' },
+      where: { is_winner: true },
     });
     const winnerSessionIds = [...new Set(rows.map((r) => r.session_id))];
-    where.id = winner === 'true'
-      ? { [Op.in]: winnerSessionIds }
-      : { [Op.notIn]: winnerSessionIds };
+    if (winner === 'true') {
+      idFilters.push({ [Op.in]: winnerSessionIds });
+    } else if (winnerSessionIds.length > 0) {
+      idFilters.push({ [Op.notIn]: winnerSessionIds });
+    }
+  }
+
+  if (idFilters.length > 0) {
+    where.id = { [Op.and]: idFilters };
   }
 
   if (date !== undefined) {

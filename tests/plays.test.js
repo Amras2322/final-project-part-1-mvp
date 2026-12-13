@@ -169,6 +169,14 @@ describe('Nested participants', () => {
     expect(res.body.error).toMatch(/whole number/i);
   });
 
+  test('rejects a non-boolean is_winner with 400', async () => {
+    const res = await request(app)
+      .post(`/api/plays/${session.id}/participants`)
+      .send({ guest_name: 'BoolGuest', is_winner: 'yes' })
+      .expect(400);
+    expect(res.body.error).toMatch(/true or false/i);
+  });
+
   test('lists participants for a session', async () => {
     const res = await request(app).get(`/api/plays/${session.id}/participants`).expect(200);
     expect(res.body.map((p) => p.guest_name)).toContain('Jamie');
@@ -199,5 +207,36 @@ describe('Nested participants', () => {
     await request(app).delete(`/api/plays/${session.id}/participants/${guest.id}`).expect(204);
     const res = await request(app).get(`/api/plays/${session.id}/participants`).expect(200);
     expect(res.body.map((p) => p.id)).not.toContain(guest.id);
+  });
+});
+
+describe('Winner filter', () => {
+  test('winner=false returns only sessions with zero winners', async () => {
+    const withWinner = await makeSession(catan, john, { play_date: '2026-11-01' });
+    await makeParticipant(withWinner, { guest_name: 'Alpha', is_winner: true });
+    const noWinner = await makeSession(catan, john, { play_date: '2026-11-02' });
+    await makeParticipant(noWinner, { guest_name: 'Beta', is_winner: false });
+
+    const losers = await request(app).get('/api/plays?winner=false').expect(200);
+    const losingIds = losers.body.map((s) => s.id);
+    expect(losingIds).toContain(noWinner.id);
+    expect(losingIds).not.toContain(withWinner.id);
+
+    const winners = await request(app).get('/api/plays?winner=true').expect(200);
+    expect(winners.body.map((s) => s.id)).toContain(withWinner.id);
+  });
+
+  test('winner filter combines with the player filter', async () => {
+    const both = await makeSession(catan, john, { play_date: '2026-11-03' });
+    await makeParticipant(both, { user_id: john.id, guest_name: null, is_winner: true });
+    const other = await makeSession(catan, john, { play_date: '2026-11-04' });
+    await makeParticipant(other, { guest_name: 'Gamma', is_winner: true });
+
+    const res = await request(app)
+      .get(`/api/plays?winner=true&player_id=${john.id}`)
+      .expect(200);
+    const ids = res.body.map((s) => s.id);
+    expect(ids).toContain(both.id);
+    expect(ids).not.toContain(other.id);
   });
 });
