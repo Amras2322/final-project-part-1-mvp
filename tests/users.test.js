@@ -3,6 +3,7 @@ const app = require('../src/app');
 const {
   resetDatabase, makeUser, makeGame, makeSession, closeDatabase,
 } = require('./helpers');
+const { User } = require('../src/database/models');
 
 let john;
 
@@ -84,6 +85,36 @@ describe('PATCH /api/users/:id', () => {
 
   test('returns 404 for a missing user', async () => {
     await request(app).patch('/api/users/9999').send({ display_name: 'X' }).expect(404);
+  });
+});
+
+describe('PUT /api/users/:id', () => {
+  test('requires a username and a display name', async () => {
+    const res = await request(app)
+      .put(`/api/users/${john.id}`)
+      .send({ display_name: 'Only Name' })
+      .expect(400);
+    expect(res.body.error).toMatch(/username is required/i);
+  });
+
+  test('replaces the profile and keeps the password hash', async () => {
+    const res = await request(app)
+      .put(`/api/users/${john.id}`)
+      .send({ username: 'john', display_name: 'John' })
+      .expect(200);
+    expect(res.body.role).toBe('user');
+    expect(res.body.password_hash).toBeUndefined();
+
+    // The stored hash survives, so the account still works locally.
+    const stored = await User.findByPk(john.id);
+    expect(stored.password_hash).toBeTruthy();
+  });
+
+  test('returns 404 for a missing user', async () => {
+    await request(app)
+      .put('/api/users/9999')
+      .send({ username: 'ghost', display_name: 'Ghost' })
+      .expect(404);
   });
 });
 

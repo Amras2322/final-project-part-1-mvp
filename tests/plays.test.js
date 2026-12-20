@@ -80,6 +80,24 @@ describe('Play session CRUD', () => {
     expect(res.body.location).toBe('Home');
   });
 
+  test('PUT requires play_date and game_id', async () => {
+    const res = await request(app)
+      .put(`/api/plays/${sessionId}`)
+      .send({ location: 'Nowhere' })
+      .expect(400);
+    expect(res.body.error).toMatch(/play_date is required/);
+  });
+
+  test('PUT replaces the session and clears omitted fields', async () => {
+    const res = await request(app)
+      .put(`/api/plays/${sessionId}`)
+      .send({ play_date: '2026-12-01', game_id: catan.id })
+      .expect(200);
+    expect(res.body.play_date).toBe('2026-12-01');
+    expect(res.body.notes).toBeNull();
+    expect(res.body.location).toBeNull();
+  });
+
   test('lists plays with the winner filter', async () => {
     const res = await request(app).get('/api/plays?winner=true').expect(200);
     expect(res.body.map((s) => s.id)).toContain(sessionId);
@@ -200,6 +218,61 @@ describe('Nested participants', () => {
     await request(app)
       .patch(`/api/plays/${other.id}/participants/${guest.id}`)
       .send({ score: 1 })
+      .expect(404);
+  });
+
+  test('gets one participant by id', async () => {
+    const res = await request(app)
+      .get(`/api/plays/${session.id}/participants/${guest.id}`)
+      .expect(200);
+    expect(res.body.id).toBe(guest.id);
+    expect(res.body.guest_name).toBe('Jamie');
+  });
+
+  test('returns 404 for a participant on the wrong session', async () => {
+    const other = await makeSession(catan, john, { play_date: '2026-12-02' });
+    await request(app)
+      .get(`/api/plays/${other.id}/participants/${guest.id}`)
+      .expect(404);
+  });
+
+  test('returns 400 for a non-integer participant id', async () => {
+    const res = await request(app)
+      .get(`/api/plays/${session.id}/participants/abc`)
+      .expect(400);
+    expect(res.body.error).toMatch(/invalid id/i);
+  });
+
+  test('PUT replaces the participant and clears omitted fields', async () => {
+    const res = await request(app)
+      .put(`/api/plays/${session.id}/participants/${guest.id}`)
+      .send({ guest_name: 'Jamie', score: 15 })
+      .expect(200);
+    expect(res.body.score).toBe(15);
+    expect(res.body.faction).toBeNull();
+    expect(res.body.is_winner).toBe(false);
+  });
+
+  test('PUT rejects a body that names no player', async () => {
+    const res = await request(app)
+      .put(`/api/plays/${session.id}/participants/${guest.id}`)
+      .send({ score: 4 })
+      .expect(400);
+    expect(res.body.error).toMatch(/user_id or guest_name/i);
+  });
+
+  test('PUT rejects a participant that is both a user and a guest', async () => {
+    await request(app)
+      .put(`/api/plays/${session.id}/participants/${guest.id}`)
+      .send({ user_id: john.id, guest_name: 'Both' })
+      .expect(400);
+  });
+
+  test('PUT returns 404 for a participant on the wrong session', async () => {
+    const other = await makeSession(catan, john, { play_date: '2026-12-03' });
+    await request(app)
+      .put(`/api/plays/${other.id}/participants/${guest.id}`)
+      .send({ guest_name: 'Jamie' })
       .expect(404);
   });
 

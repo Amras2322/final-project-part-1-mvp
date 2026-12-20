@@ -334,6 +334,74 @@
           ]
         },
         {
+          "name": "Replace Game (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Azul\",\n  \"publisher\": \"Next Move Games\",\n  \"min_players\": 2,\n  \"max_players\": 4,\n  \"is_cooperative\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/games/{{gameId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "games",
+                "{{gameId}}"
+              ]
+            },
+            "description": "PUT replaces the whole record. title, min_players, and max_players are required. An omitted publisher becomes null, and an omitted is_cooperative becomes false. This game is the one Create Game just made, so the title does not collide."
+          },
+          "response": [
+            {
+              "name": "Replace Game (PUT)",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/games/{{gameId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "games",
+                    "{{gameId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 6,\n  \"title\": \"Azul\",\n  \"publisher\": \"Next Move Games\",\n  \"min_players\": 2,\n  \"max_players\": 4,\n  \"is_cooperative\": false\n}"
+            }
+          ]
+        },
+        {
           "name": "Get Missing Game (404)",
           "request": {
             "method": "GET",
@@ -720,6 +788,74 @@
                   "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });"
                 ]
               }
+            }
+          ]
+        },
+        {
+          "name": "Replace User (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"temp_player\",\n  \"display_name\": \"Temp Player\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "PUT replaces the whole record. username and display_name are required. password_hash is kept when omitted, because it has no plaintext form. An omitted role becomes \"user\". This account is the one Create User just made."
+          },
+          "response": [
+            {
+              "name": "Replace User (PUT)",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/users/{{userId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "users",
+                    "{{userId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 5,\n  \"username\": \"temp_player\",\n  \"display_name\": \"Temp Player\",\n  \"role\": \"user\"\n}"
             }
           ]
         },
@@ -1169,6 +1305,74 @@
           ]
         },
         {
+          "name": "Replace Play Session (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"play_date\": \"2026-12-19\",\n  \"game_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/plays/{{playId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plays",
+                "{{playId}}"
+              ]
+            },
+            "description": "PUT replaces the whole session. play_date and game_id are required. Omitted notes and location are cleared, so they come back as null."
+          },
+          "response": [
+            {
+              "name": "Replace Play Session (PUT)",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/plays/{{playId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "plays",
+                    "{{playId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 9,\n  \"play_date\": \"2026-12-19\",\n  \"notes\": null,\n  \"location\": null,\n  \"game_id\": 1,\n  \"logged_by\": 1\n}"
+            }
+          ]
+        },
+        {
           "name": "Get Missing Play (404)",
           "request": {
             "method": "GET",
@@ -1317,6 +1521,59 @@
                   "pm.collectionVariables.set(\"participantId\", pm.response.json().id);"
                 ]
               }
+            }
+          ]
+        },
+        {
+          "name": "Get Participant by Id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/plays/{{playId}}/participants/{{participantId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plays",
+                "{{playId}}",
+                "participants",
+                "{{participantId}}"
+              ]
+            },
+            "description": "Returns one participant. The id was saved by Add Guest Participant, so it belongs to this session. An id from another session returns 404; a non-numeric id returns 400."
+          },
+          "response": [
+            {
+              "name": "Get Participant by Id",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/plays/{{playId}}/participants/{{participantId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "plays",
+                    "{{playId}}",
+                    "participants",
+                    "{{participantId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 25,\n  \"session_id\": 9,\n  \"user_id\": null,\n  \"guest_name\": \"Jamie\",\n  \"score\": 11,\n  \"faction\": null,\n  \"is_winner\": true\n}"
             }
           ]
         },
@@ -1483,6 +1740,78 @@
                   "pm.test(\"status is 200\", function () { pm.response.to.have.status(200); });"
                 ]
               }
+            }
+          ]
+        },
+        {
+          "name": "Replace Participant (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guest_name\": \"Jamie\",\n  \"score\": 15,\n  \"is_winner\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/plays/{{playId}}/participants/{{participantId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "plays",
+                "{{playId}}",
+                "participants",
+                "{{participantId}}"
+              ]
+            },
+            "description": "PUT replaces the whole row and must name the player with user_id or guest_name. An omitted faction is cleared to null, and an omitted is_winner becomes false."
+          },
+          "response": [
+            {
+              "name": "Replace Participant (PUT)",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/plays/{{playId}}/participants/{{participantId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "plays",
+                    "{{playId}}",
+                    "participants",
+                    "{{participantId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"id\": 1,\n  \"session_id\": 1,\n  \"user_id\": null,\n  \"guest_name\": \"Jamie\",\n  \"score\": 15,\n  \"faction\": null,\n  \"is_winner\": true\n}"
             }
           ]
         },

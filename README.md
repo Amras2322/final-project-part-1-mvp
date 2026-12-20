@@ -16,7 +16,7 @@ winners per game — ties, cooperative wins, and unfinished matches included.
 
 ## Quick start
 
-Prerequisites: Node.js 18 or newer.
+Prerequisites: Node.js 20.17 or newer.
 
 1. Clone the repository.
 2. Install dependencies: `npm install`
@@ -76,6 +76,9 @@ Seed data holds 4 users, 5 games, 8 play sessions, and 24 participants. It shows
 - Base path: `/api`
 - All responses use JSON.
 - Create returns `201`. Update returns `200`. Delete returns `204` with no body.
+- **`PUT` replaces the whole record.** Required fields must be present, and an
+  omitted optional field is cleared to `null` or to its default.
+- **`PATCH` changes only the fields you send.** Every other field keeps its value.
 - Errors use one shape: `{ "error": "message" }`.
 
 | Status | Meaning |
@@ -94,7 +97,8 @@ Seed data holds 4 users, 5 games, 8 play sessions, and 24 participants. It shows
 | GET | `/api/games` | — | `200` list of games |
 | GET | `/api/games/:id` | — | `200` one game |
 | POST | `/api/games` | `title`, `publisher`, `min_players`, `max_players`, `is_cooperative` | `201` created game |
-| PUT/PATCH | `/api/games/:id` | Any game fields | `200` updated game |
+| PUT | `/api/games/:id` | `title`, `min_players`, `max_players` required; `publisher`, `is_cooperative` optional | `200` updated game |
+| PATCH | `/api/games/:id` | Any game fields | `200` updated game |
 | DELETE | `/api/games/:id` | — | `204` (409 if plays use the game) |
 
 Example create request:
@@ -116,7 +120,8 @@ Example response (`201`):
 | GET | `/api/users` | — | `200` list (no `password_hash`) |
 | GET | `/api/users/:id` | — | `200` one user |
 | POST | `/api/users` | `username`, `display_name`, `password_hash`, `role` | `201` created user |
-| PUT/PATCH | `/api/users/:id` | Any user fields | `200` updated user |
+| PUT | `/api/users/:id` | `username`, `display_name` required; `role` optional; `password_hash` is kept when omitted | `200` updated user |
+| PATCH | `/api/users/:id` | Any user fields | `200` updated user |
 | DELETE | `/api/users/:id` | — | `204` (409 if the user has plays) |
 
 Responses never include `password_hash`. Part 1 accepts `password_hash` directly. Part 2 adds register/login with real hashing.
@@ -128,7 +133,8 @@ Responses never include `password_hash`. Part 1 accepts `password_hash` directly
 | GET | `/api/plays` | Filters: `game_id`, `logged_by`, `player_id`, `winner`, `date` | `200` list, newest first |
 | GET | `/api/plays/:id` | — | `200` session with game, logger, participants |
 | POST | `/api/plays` | `play_date`, `notes`, `location`, `game_id`, `logged_by` | `201` created session |
-| PUT/PATCH | `/api/plays/:id` | Any session fields | `200` updated session |
+| PUT | `/api/plays/:id` | `play_date`, `game_id` required; `notes`, `location` optional | `200` updated session |
+| PATCH | `/api/plays/:id` | Any session fields | `200` updated session |
 | DELETE | `/api/plays/:id` | — | `204` (participants delete too) |
 
 Example create request:
@@ -172,7 +178,9 @@ Use `?winner=false` to list sessions with no winner. Use `?winner=true` to list 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
 | GET | `/api/plays/:id/participants` | — | `200` participants of one session |
+| GET | `/api/plays/:id/participants/:participantId` | — | `200` one participant (404 when the id belongs to another session) |
 | POST | `/api/plays/:id/participants` | `user_id` or `guest_name`, plus `score`, `faction`, `is_winner` | `201` created participant |
+| PUT | `/api/plays/:id/participants/:participantId` | `user_id` or `guest_name` required; `score`, `faction`, `is_winner` optional | `200` updated participant |
 | PATCH | `/api/plays/:id/participants/:participantId` | Any participant fields | `200` updated participant |
 | DELETE | `/api/plays/:id/participants/:participantId` | — | `204` |
 

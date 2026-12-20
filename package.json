@@ -24,6 +24,9 @@
       "<rootDir>/tests/testEnv.js"
     ]
   },
+  "engines": { 
+    "node": ">=20.17" 
+  },
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

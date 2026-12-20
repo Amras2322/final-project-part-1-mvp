@@ -109,8 +109,31 @@ router.post('/', async (req, res) => {
   res.status(201).json(created);
 });
 
-// PUT/PATCH /api/plays/:id — update a session
-async function updatePlay(req, res) {
+// PUT /api/plays/:id — replace the whole session.
+// play_date and game_id are required. Omitted notes and location are cleared.
+router.put('/:id', async (req, res) => {
+  const session = await findSessionOr404(req.params.id);
+  const {
+    play_date, notes, location, game_id, logged_by,
+  } = req.body || {};
+
+  if (!play_date) throw httpError(400, 'play_date is required');
+  if (game_id === undefined) throw httpError(400, 'game_id is required');
+
+  await referencesExist({ game_id, logged_by });
+  await session.update({
+    play_date,
+    notes: notes ?? null,
+    location: location ?? null,
+    game_id,
+    logged_by,
+  });
+  const updated = await PlaySession.findByPk(session.id, { include: sessionInclude });
+  res.json(updated);
+});
+
+// PATCH /api/plays/:id — change only the fields in the body.
+router.patch('/:id', async (req, res) => {
   const session = await findSessionOr404(req.params.id);
   const {
     play_date, notes, location, game_id, logged_by,
@@ -121,9 +144,7 @@ async function updatePlay(req, res) {
   });
   const updated = await PlaySession.findByPk(session.id, { include: sessionInclude });
   res.json(updated);
-}
-router.put('/:id', updatePlay);
-router.patch('/:id', updatePlay);
+});
 
 // DELETE /api/plays/:id — remove session and its participant rows (204)
 router.delete('/:id', async (req, res) => {
@@ -160,6 +181,13 @@ router.get('/:id/participants', async (req, res) => {
   res.json(session.participants);
 });
 
+// GET /api/plays/:id/participants/:participantId — single participant
+router.get('/:id/participants/:participantId', async (req, res) => {
+  const session = await findSessionOr404(req.params.id);
+  const participant = await findParticipantOr404(session.id, req.params.participantId);
+  res.json(participant);
+});
+
 // POST /api/plays/:id/participants — add a user or a guest to a session (201)
 router.post('/:id/participants', async (req, res) => {
   const session = await findSessionOr404(req.params.id);
@@ -178,7 +206,32 @@ router.post('/:id/participants', async (req, res) => {
   res.status(201).json(participant);
 });
 
-// PATCH /api/plays/:id/participants/:participantId — update one participant
+// PUT /api/plays/:id/participants/:participantId — replace one participant.
+// The body must name the player. Omitted score, faction, and is_winner are cleared.
+router.put('/:id/participants/:participantId', async (req, res) => {
+  const session = await findSessionOr404(req.params.id);
+  const participant = await findParticipantOr404(session.id, req.params.participantId);
+  const {
+    user_id, guest_name, score, faction, is_winner,
+  } = req.body || {};
+
+  // A full replace must name the player.
+  if (user_id === undefined && guest_name === undefined) {
+    throw httpError(400, 'A participant needs user_id or guest_name');
+  }
+  await assertUserExists(user_id);
+
+  await participant.update({
+    user_id: user_id ?? null,
+    guest_name: guest_name ?? null,
+    score: score ?? null,
+    faction: faction ?? null,
+    is_winner: is_winner ?? false,
+  });
+  res.json(participant);
+});
+
+// PATCH /api/plays/:id/participants/:participantId — change only the fields in the body.
 router.patch('/:id/participants/:participantId', async (req, res) => {
   const session = await findSessionOr404(req.params.id);
   const participant = await findParticipantOr404(session.id, req.params.participantId);

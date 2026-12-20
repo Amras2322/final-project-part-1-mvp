@@ -108,6 +108,40 @@ describe('PATCH /api/games/:id', () => {
   });
 });
 
+describe('PUT /api/games/:id', () => {
+  test('requires a title', async () => {
+    const res = await request(app)
+      .put(`/api/games/${azul.id}`)
+      .send({ publisher: 'Only Publisher' })
+      .expect(400);
+    expect(res.body.error).toMatch(/title is required/i);
+  });
+
+  test('requires both player counts', async () => {
+    const res = await request(app)
+      .put(`/api/games/${azul.id}`)
+      .send({ title: 'Azul' })
+      .expect(400);
+    expect(res.body.error).toMatch(/min_players and max_players are required/i);
+  });
+
+  test('replaces the game and clears omitted fields', async () => {
+    const res = await request(app)
+      .put(`/api/games/${azul.id}`)
+      .send({ title: 'Azul', min_players: 2, max_players: 4 })
+      .expect(200);
+    expect(res.body.publisher).toBeNull();
+    expect(res.body.is_cooperative).toBe(false);
+  });
+
+  test('returns 404 for a missing game', async () => {
+    await request(app)
+      .put('/api/games/9999')
+      .send({ title: 'Ghost', min_players: 2, max_players: 4 })
+      .expect(404);
+  });
+});
+
 describe('DELETE /api/games/:id', () => {
   test('returns 409 when plays use the game', async () => {
     const res = await request(app).delete(`/api/games/${catan.id}`).expect(409);

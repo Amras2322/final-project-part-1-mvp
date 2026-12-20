@@ -27,18 +27,41 @@ router.post('/', async (req, res) => {
   res.status(201).json(publicUser(user));
 });
 
-// PUT/PATCH /api/users/:id — update a user
-async function updateUser(req, res) {
-  const user = await User.findByPk(parseId(req.params.id));
+async function findUserOr404(idValue) {
+  const user = await User.findByPk(parseId(idValue));
   if (!user) throw httpError(404, 'User not found');
+  return user;
+}
+
+// PUT /api/users/:id — replace the whole record.
+// username and display_name are required. An omitted role becomes "user".
+// password_hash is kept when omitted: it is a credential with no plaintext form,
+// so Part 2 replaces it with a hashed "password" field on register.
+router.put('/:id', async (req, res) => {
+  const user = await findUserOr404(req.params.id);
+  const { username, display_name, password_hash, role } = req.body || {};
+
+  if (!username) throw httpError(400, 'Username is required');
+  if (!display_name) throw httpError(400, 'Display name is required');
+
+  await user.update({
+    username,
+    display_name,
+    password_hash: password_hash ?? user.password_hash,
+    role: role ?? 'user',
+  });
+  res.json(publicUser(user));
+});
+
+// PATCH /api/users/:id — change only the fields in the body.
+router.patch('/:id', async (req, res) => {
+  const user = await findUserOr404(req.params.id);
   const { username, display_name, password_hash, role } = req.body || {};
   await user.update({
     username, display_name, password_hash, role,
   });
   res.json(publicUser(user));
-}
-router.put('/:id', updateUser);
-router.patch('/:id', updateUser);
+});
 
 // DELETE /api/users/:id — 409 if the user logged plays or played in any session
 router.delete('/:id', async (req, res) => {

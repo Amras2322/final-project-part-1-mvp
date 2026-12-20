@@ -28,10 +28,38 @@ router.post('/', async (req, res) => {
   res.status(201).json(game);
 });
 
-// PUT/PATCH /api/games/:id — update a game
-async function updateGame(req, res) {
-  const game = await Game.findByPk(parseId(req.params.id));
+async function findGameOr404(idValue) {
+  const game = await Game.findByPk(parseId(idValue));
   if (!game) throw httpError(404, 'Game not found');
+  return game;
+}
+
+// PUT /api/games/:id — replace the whole record.
+// title and both player counts are required. Omitted optional fields are cleared.
+router.put('/:id', async (req, res) => {
+  const game = await findGameOr404(req.params.id);
+  const {
+    title, publisher, min_players, max_players, is_cooperative,
+  } = req.body || {};
+
+  if (!title) throw httpError(400, 'Game title is required');
+  if (min_players === undefined || max_players === undefined) {
+    throw httpError(400, 'min_players and max_players are required');
+  }
+
+  await game.update({
+    title,
+    publisher: publisher ?? null,
+    min_players,
+    max_players,
+    is_cooperative: is_cooperative ?? false,
+  });
+  res.json(game);
+});
+
+// PATCH /api/games/:id — change only the fields in the body.
+router.patch('/:id', async (req, res) => {
+  const game = await findGameOr404(req.params.id);
   const {
     title, publisher, min_players, max_players, is_cooperative,
   } = req.body || {};
@@ -39,9 +67,7 @@ async function updateGame(req, res) {
     title, publisher, min_players, max_players, is_cooperative,
   });
   res.json(game);
-}
-router.put('/:id', updateGame);
-router.patch('/:id', updateGame);
+});
 
 // DELETE /api/games/:id — 409 if recorded plays still use this game
 router.delete('/:id', async (req, res) => {
