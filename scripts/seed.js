@@ -1,24 +1,34 @@
+const bcrypt = require('bcrypt');
 const {
   sequelize, User, Game, PlaySession, PlayParticipant,
 } = require('../src/database/models');
+const { config } = require('../src/config');
+
+// Demo accounts share one password so the API is easy to try after seeding.
+// It is printed at the end of the run and documented in the README.
+// Never reuse this value anywhere real.
+const DEMO_PASSWORD = 'BoardGames123';
+
 
 
 async function seedDatabase() {
   try {
     await sequelize.sync({ force: true });
 
+    const password_hash = await bcrypt.hash(DEMO_PASSWORD, config.bcryptRounds);
+
     // --- Users (created first: sessions and participants reference them) ---
     const john = await User.create({
-      username: 'john', display_name: 'John', password_hash: 'seed-placeholder-john', role: 'admin',
+      username: 'john', display_name: 'John', password_hash, role: 'admin',
     });
     const alex = await User.create({
-      username: 'alex', display_name: 'Alex', password_hash: 'seed-placeholder-alex', role: 'user',
+      username: 'alex', display_name: 'Alex', password_hash, role: 'user',
     });
     const sally = await User.create({
-      username: 'sally', display_name: 'Sally', password_hash: 'seed-placeholder-sally', role: 'user',
+      username: 'sally', display_name: 'Sally', password_hash, role: 'user',
     });
     const hannah = await User.create({
-      username: 'hannah', display_name: 'Hannah', password_hash: 'seed-placeholder-hannah', role: 'user',
+      username: 'hannah', display_name: 'Hannah', password_hash, role: 'user',
     });
 
     // --- Games ---
@@ -124,6 +134,7 @@ async function seedDatabase() {
       `Seed complete: ${await User.count()} users, ${await Game.count()} games, `
       + `${await PlaySession.count()} play sessions, ${await PlayParticipant.count()} participants.`,
     );
+    console.log(`Demo login: john (admin), alex, sally, hannah — password ${DEMO_PASSWORD}`);
   } catch (error) {
     console.error('Seed failed:', error.message);
     process.exitCode = 1;

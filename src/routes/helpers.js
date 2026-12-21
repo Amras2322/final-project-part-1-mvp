@@ -26,13 +26,35 @@ function parseQueryId(value, name) {
   return id;
 }
 
-// Never send password_hash to a client.
+// Reject unknown fields, so a typo becomes a 400 instead of a silent no-op.
+// It also blocks fields a client may not set, such as "role" at register.
+function rejectUnknownFields(body, allowed) {
+  const unknown = Object.keys(body || {}).filter((key) => !allowed.includes(key));
+  if (unknown.length > 0) {
+    throw httpError(400, `Unknown field(s): ${unknown.join(', ')}`);
+  }
+}
+
+// Trimmed string, or undefined. An empty string counts as missing.
+function cleanString(value) {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+// Never send password_hash or token_version to a client.
 function publicUser(user) {
-  const values = user.toJSON();
+  const values = user.toJSON ? user.toJSON() : { ...user };
   delete values.password_hash;
+  delete values.token_version;
   return values;
 }
 
 module.exports = {
-  httpError, parseId, parseQueryId, publicUser,
+  httpError,
+  parseId,
+  parseQueryId,
+  rejectUnknownFields,
+  cleanString,
+  publicUser,
 };

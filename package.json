@@ -24,13 +24,15 @@
       "<rootDir>/tests/testEnv.js"
     ]
   },
-  "engines": { 
-    "node": ">=20.17" 
+  "engines": {
+    "node": ">=20.17"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
     "sequelize": "^6.37.8",
     "sqlite3": "^6.0.1"
   },
@@ -39,6 +41,7 @@
     "supertest": "^7.3.2"
   },
   "allowScripts": {
-    "sqlite3@6.0.1": true
+    "sqlite3@6.0.1": true,
+    "bcrypt@6.0.0": true
   }
 }

@@ -8,26 +8,42 @@ const User = sequelize.define('User', {
     primaryKey: true,
   },
   username: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(30),
     allowNull: false,
     unique: true,
     validate: {
       notEmpty: { msg: 'Username is required' },
+      len: {
+        args: [3, 30],
+        msg: 'Username must be 3 to 30 characters',
+      },
+      is: {
+        args: /^[a-zA-Z0-9_.-]+$/,
+        msg: 'Username may only contain letters, numbers, dot, dash, and underscore',
+      },
     },
   },
   display_name: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(60),
     allowNull: false,
     validate: {
       notEmpty: { msg: 'Display name is required' },
+      len: {
+        args: [2, 60],
+        msg: 'Display name must be 2 to 60 characters',
+      },
     },
   },
-  // Auth arrives in Part 2. Store the hash field now to avoid a migration then.
+  // Only a bcrypt hash is stored. The plain password never reaches the database.
   password_hash: {
-    type: DataTypes.STRING,
+    type: DataTypes.STRING(72),
     allowNull: false,
     validate: {
       notEmpty: { msg: 'Password hash is required' },
+      len: {
+        args: [50, 72],
+        msg: 'Password hash is not a valid bcrypt hash',
+      },
     },
   },
   role: {
@@ -41,6 +57,21 @@ const User = sequelize.define('User', {
         msg: 'Role must be user or admin',
       },
     },
+  },
+  // Logout bumps this value, which invalidates every token issued before it.
+  token_version: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+  },
+}, {
+  // password_hash never leaves the database layer by default.
+  // Login uses User.scope('withPassword') to read it.
+  defaultScope: {
+    attributes: { exclude: ['password_hash'] },
+  },
+  scopes: {
+    withPassword: {},
   },
 });
 

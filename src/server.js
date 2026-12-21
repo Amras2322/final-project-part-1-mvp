@@ -1,14 +1,16 @@
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const app = require('./app');
 const { sequelize } = require('./database/models');
+const { config, assertAuthConfig } = require('./config');
 
-const PORT = process.env.PORT || 3000;
+const PORT = config.port;
 
 async function startServer() {
   try {
+    assertAuthConfig();
     await sequelize.authenticate();
     app.listen(PORT, () => {
-      console.log(`Server listening on port ${PORT}`);
+      console.log(`Server listening on port ${PORT} (${config.env})`);
     });
   } catch (error) {
     console.error('Failed to start server:', error.message);

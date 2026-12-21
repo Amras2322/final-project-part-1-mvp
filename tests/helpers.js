@@ -1,6 +1,27 @@
+const bcrypt = require('bcrypt');
 const {
   sequelize, User, Game, PlaySession, PlayParticipant,
 } = require('../src/database/models');
+const { signToken } = require('../src/utils/token');
+
+// The password every test account has. Hashing is slow on purpose,
+// so compute it once and reuse the hash.
+const TEST_PASSWORD = 'Password123';
+let cachedHash;
+
+async function passwordHash() {
+  if (!cachedHash) cachedHash = await bcrypt.hash(TEST_PASSWORD, 10);
+  return cachedHash;
+}
+
+// A signed token for a stored user, without going through the login route.
+function tokenFor(user) {
+  return signToken(user);
+}
+
+function auth(token) {
+  return { Authorization: `Bearer ${token}` };
+}
 
 async function resetDatabase() {
   await sequelize.sync({ force: true });
@@ -10,7 +31,7 @@ async function makeUser(overrides = {}) {
   return User.create({
     username: 'john',
     display_name: 'John',
-    password_hash: 'test-hash',
+    password_hash: await passwordHash(),
     ...overrides,
   });
 }
@@ -47,6 +68,10 @@ async function closeDatabase() {
 }
 
 module.exports = {
+  TEST_PASSWORD,
+  passwordHash,
+  tokenFor,
+  auth,
   resetDatabase,
   makeUser,
   makeGame,

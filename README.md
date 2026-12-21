@@ -20,7 +20,14 @@ Prerequisites: Node.js 20.17 or newer.
 
 1. Clone the repository.
 2. Install dependencies: `npm install`
-3. Copy the example environment file: `cp .env.example .env`
+3. Copy the example environment file, then set a JWT secret:
+
+   ```bash
+   cp .env.example .env
+   openssl rand -hex 32    # paste the output into JWT_SECRET
+   ```
+
+   The server refuses to start without a `JWT_SECRET` of 16 characters or more.
 4. Create the database tables: `npm run setup`
 5. Load the sample data: `npm run seed`
 6. Start the server: `npm start`
@@ -35,7 +42,7 @@ Prerequisites: Node.js 20.17 or newer.
 | `npm run setup` | Create database tables |
 | `npm run seed` | Drop tables, recreate them, insert sample data |
 | `npm start` | Start the API server on `PORT` (default 3000) |
-| `npm test` | Run the Jest test suite (55 tests, in-memory database) |
+| `npm test` | Run the Jest test suite (90 tests, in-memory database) |
 
 ## Project structure
 
@@ -88,6 +95,52 @@ Seed data holds 4 users, 5 games, 8 play sessions, and 24 participants. It shows
 | `409` | Duplicate username or title; the same player twice in one session; delete blocked by recorded plays |
 | `500` | Database or unexpected error (details stay server-side) |
 
+## Authentication
+
+JWTs are stateless. The client stores the token and sends it as a Bearer token.
+
+Register:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"keegan","display_name":"Keegan","password":"BoardGames123"}'
+```
+
+Returns `201` with the public user. A new account is always the `user` role; a
+client cannot set a role at register.
+
+Log in:
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"keegan","password":"BoardGames123"}'
+```
+
+Returns `200` with `token`, `token_type`, `expires_in`, and the user.
+
+Use the token:
+
+```bash
+curl http://localhost:3000/api/auth/me -H "Authorization: Bearer <token>"
+```
+
+Rules:
+
+- A token expires after `JWT_EXPIRES_IN`, which defaults to one hour.
+- Missing token: `401 Authentication required`.
+- Bad token: `401 Invalid token`. Expired: `401 Token expired, log in again`.
+- A wrong password and an unknown username both return
+  `401 Invalid username or password`, so the reply cannot confirm which usernames exist.
+- `POST /api/auth/logout` returns `204` and bumps the account's token version.
+  Every token issued before the logout stops working at once, on every device.
+
+The seed script creates demo accounts with the password `BoardGames123`:
+`john` (admin), `alex`, `sally`, and `hannah`.
+
+Roles are not enforced yet. Step 3 applies them to the resource routes.
+
 ## Endpoints
 
 ### Games — `/api/games`
@@ -124,7 +177,9 @@ Example response (`201`):
 | PATCH | `/api/users/:id` | Any user fields | `200` updated user |
 | DELETE | `/api/users/:id` | — | `204` (409 if the user has plays) |
 
-Responses never include `password_hash`. Part 1 accepts `password_hash` directly. Part 2 adds register/login with real hashing.
+Responses never include `password_hash` or `token_version`. Account creation is
+usually done through `POST /api/auth/register`, which hashes the password.
+`POST /api/users` still accepts a `password_hash` directly; Step 3 restricts it.
 
 ### Play sessions — `/api/plays`
 

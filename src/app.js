@@ -1,6 +1,7 @@
 const express = require('express');
 const logger = require('./middleware/logger');
 const errorHandler = require('./middleware/errorHandler');
+const authRouter = require('./routes/auth');
 const gamesRouter = require('./routes/games');
 const usersRouter = require('./routes/users');
 const playsRouter = require('./routes/plays');
@@ -11,6 +12,7 @@ const app = express();
 app.use(logger);
 app.use(express.json());
 
+app.use('/api/auth', authRouter);
 app.use('/api/games', gamesRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/plays', playsRouter);

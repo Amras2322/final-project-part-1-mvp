@@ -1,7 +1,7 @@
 const request = require('supertest');
 const app = require('../src/app');
 const {
-  resetDatabase, makeUser, makeGame, makeSession, closeDatabase,
+  resetDatabase, makeUser, makeGame, makeSession, passwordHash, closeDatabase,
 } = require('./helpers');
 const { User } = require('../src/database/models');
 
@@ -41,7 +41,7 @@ describe('POST /api/users', () => {
     const res = await request(app)
       .post('/api/users')
       .send({
-        username: 'alex', display_name: 'Alex', password_hash: 'test-hash',
+        username: 'alex', display_name: 'Alex', password_hash: await passwordHash(),
       })
       .expect(201);
     expect(res.body.username).toBe('alex');
@@ -53,7 +53,7 @@ describe('POST /api/users', () => {
     await request(app)
       .post('/api/users')
       .send({
-        username: 'john', display_name: 'Other John', password_hash: 'test-hash',
+        username: 'john', display_name: 'Other John', password_hash: await passwordHash(),
       })
       .expect(409);
   });
@@ -67,7 +67,10 @@ describe('POST /api/users', () => {
     await request(app)
       .post('/api/users')
       .send({
-        username: 'badrole', display_name: 'Bad', password_hash: 'x', role: 'superuser',
+        username: 'badrole',
+        display_name: 'Bad',
+        password_hash: await passwordHash(),
+        role: 'superuser',
       })
       .expect(400);
   });
@@ -106,7 +109,7 @@ describe('PUT /api/users/:id', () => {
     expect(res.body.password_hash).toBeUndefined();
 
     // The stored hash survives, so the account still works locally.
-    const stored = await User.findByPk(john.id);
+    const stored = await User.scope('withPassword').findByPk(john.id);
     expect(stored.password_hash).toBeTruthy();
   });
 
@@ -127,7 +130,7 @@ describe('DELETE /api/users/:id', () => {
     const created = await request(app)
       .post('/api/users')
       .send({
-        username: 'temp', display_name: 'Temp', password_hash: 'x',
+        username: 'temp', display_name: 'Temp', password_hash: await passwordHash(),
       })
       .expect(201);
     await request(app).delete(`/api/users/${created.body.id}`).expect(204);
