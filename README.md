@@ -12,7 +12,7 @@ two roles, ownership checks, pagination, search, and filtering.
 
 **Course:** Application Development I: Backend (Rize / OKWU)
 **Live API:** https://board-game-tracker-api.onrender.com
-**Postman documentation:** _add the public link after publishing_
+**Postman documentation:** https://documenter.getpostman.com/view/60204166/2sBYPzUqEy
 
 ## Contents
 
@@ -435,9 +435,7 @@ responses, and bearer tokens.
 
 The collection ran against the deployed API with 56 requests and no failures.
 
-Public documentation: _add the link after publishing_. To publish: open the
-collection in Postman, choose **View Documentation**, then **Publish**, and copy
-the public link.
+Public documentation: https://documenter.getpostman.com/view/60204166/2sBYPzUqEy
 
 ## Deployment
 
