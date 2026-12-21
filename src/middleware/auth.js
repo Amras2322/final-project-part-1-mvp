@@ -1,6 +1,10 @@
-// Authentication middleware.
+// Authentication and authorization middleware.
 //
-// authenticate requires a valid Bearer token, loads the user, and sets req.user.
+// authenticate      requires a valid Bearer token, loads the user, sets req.user
+// requireRole(...)  rejects with 403 unless req.user.role is allowed
+// requireAdmin      shortcut for requireRole('admin')
+// assertCanManage   throws 403 unless the caller owns the record or is an admin
+//
 // The identity and role come from the verified token plus a fresh database read,
 // so a deleted user or a changed role takes effect at once.
 const { User } = require('../database/models');
@@ -49,4 +53,41 @@ async function authenticate(req, res, next) {
   next();
 }
 
-module.exports = { authenticate };
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user) return next(httpError(401, 'Authentication required'));
+    if (!roles.includes(req.user.role)) {
+      return next(httpError(403, `Requires role: ${roles.join(' or ')}`));
+    }
+    return next();
+  };
+}
+
+const requireAdmin = requireRole('admin');
+
+// Ownership rule in one place. A play session belongs to the user who logged it.
+function isOwner(user, record) {
+  if (!user || !record) return false;
+  return Number(record.logged_by) === Number(user.id);
+}
+
+function canManage(req, record) {
+  if (!req.user) return false;
+  return req.user.role === 'admin' || isOwner(req.user, record);
+}
+
+// Throws 403 unless the caller owns the record or is an admin.
+function assertCanManage(req, record) {
+  if (!canManage(req, record)) {
+    throw httpError(403, 'You do not have access to this resource');
+  }
+}
+
+module.exports = {
+  authenticate,
+  requireRole,
+  requireAdmin,
+  isOwner,
+  canManage,
+  assertCanManage,
+};

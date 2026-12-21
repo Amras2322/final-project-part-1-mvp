@@ -5,29 +5,13 @@ const { config } = require('../config');
 const { signToken, expiresInSeconds } = require('../utils/token');
 const { authenticate } = require('../middleware/auth');
 const {
-  httpError, publicUser, rejectUnknownFields, cleanString,
+  httpError, publicUser, rejectUnknownFields, assertPasswordStrength, cleanString,
 } = require('./helpers');
 
 const router = express.Router();
 
 const REGISTER_FIELDS = ['username', 'display_name', 'password'];
 const LOGIN_FIELDS = ['username', 'password'];
-const PASSWORD_MIN = 8;
-// bcrypt silently truncates anything past 72 bytes, so reject it instead.
-const PASSWORD_MAX = 72;
-
-function assertPassword(password) {
-  if (typeof password !== 'string' || password.length < PASSWORD_MIN) {
-    throw httpError(400, `Password must be at least ${PASSWORD_MIN} characters`);
-  }
-  if (Buffer.byteLength(password, 'utf8') > PASSWORD_MAX) {
-    throw httpError(400, `Password must be at most ${PASSWORD_MAX} bytes`);
-  }
-  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
-    throw httpError(400, 'Password must contain at least one letter and one number');
-  }
-}
-
 // POST /api/auth/register — create an account (201).
 // Returns the public user only: the client logs in to get a token.
 router.post('/register', async (req, res) => {
@@ -39,7 +23,7 @@ router.post('/register', async (req, res) => {
   const displayName = cleanString(body.display_name);
   if (!username) throw httpError(400, 'Username is required');
   if (!displayName) throw httpError(400, 'Display name is required');
-  assertPassword(body.password);
+  assertPasswordStrength(body.password);
 
   const existing = await User.findOne({ where: { username } });
   if (existing) throw httpError(409, 'Username is already taken');

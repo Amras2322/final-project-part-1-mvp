@@ -56,9 +56,11 @@ async function makeSession(game, logger, overrides = {}) {
 }
 
 async function makeParticipant(session, overrides = {}) {
+  // A row names either a user or a guest, never both.
+  const identity = overrides.user_id !== undefined ? {} : { guest_name: 'Jamie' };
   return PlayParticipant.create({
     session_id: session.id,
-    guest_name: 'Jamie',
+    ...identity,
     ...overrides,
   });
 }

@@ -35,6 +35,20 @@ function rejectUnknownFields(body, allowed) {
   }
 }
 
+// Password rules shared by register and account updates.
+// bcrypt silently truncates past 72 bytes, so reject that instead of hashing it.
+function assertPasswordStrength(password) {
+  if (typeof password !== 'string' || password.length < 8) {
+    throw httpError(400, 'Password must be at least 8 characters');
+  }
+  if (Buffer.byteLength(password, 'utf8') > 72) {
+    throw httpError(400, 'Password must be at most 72 bytes');
+  }
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    throw httpError(400, 'Password must contain at least one letter and one number');
+  }
+}
+
 // Trimmed string, or undefined. An empty string counts as missing.
 function cleanString(value) {
   if (typeof value !== 'string') return value;
@@ -55,6 +69,7 @@ module.exports = {
   parseId,
   parseQueryId,
   rejectUnknownFields,
+  assertPasswordStrength,
   cleanString,
   publicUser,
 };

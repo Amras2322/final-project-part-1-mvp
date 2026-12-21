@@ -42,7 +42,7 @@ Prerequisites: Node.js 20.17 or newer.
 | `npm run setup` | Create database tables |
 | `npm run seed` | Drop tables, recreate them, insert sample data |
 | `npm start` | Start the API server on `PORT` (default 3000) |
-| `npm test` | Run the Jest test suite (90 tests, in-memory database) |
+| `npm test` | Run the Jest test suite (134 tests, in-memory database) |
 
 ## Project structure
 
@@ -139,11 +139,55 @@ Rules:
 The seed script creates demo accounts with the password `BoardGames123`:
 `john` (admin), `alex`, `sally`, and `hannah`.
 
-Roles are not enforced yet. Step 3 applies them to the resource routes.
+### Roles and permissions
+
+Two roles exist: `user` and `admin`.
+
+- Reading games, play sessions, and participants needs no token.
+- Creating, updating, or deleting a **game** needs an **admin** token.
+- Logging a play session needs **any** token, and the logger is always the caller.
+  `logged_by` is not an accepted field.
+- Updating or deleting a play session needs the **user who logged it**, or an admin.
+- Adding, updating, or deleting a **participant** needs the session owner, or an admin.
+- Listing all accounts needs an **admin** token. Reading one account needs that account
+  or an admin.
+- Changing a `role` needs an admin, and an admin cannot change their own role.
+- Deleting an account needs an admin.
+
+The role is read from the database on every request. A promoted user's existing
+token therefore gains the new rights at once, and a demoted one loses them.
+
+Example: admin access. The seeded account `john` is an admin.
+
+```bash
+# 1. Log in as the admin.
+TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"john","password":"BoardGames123"}' \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['token'])")
+
+# 2. Create a game. This works for an admin and returns 403 for a normal user.
+curl -s -X POST http://localhost:3000/api/games \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Brass: Birmingham","publisher":"Roxley","min_players":2,"max_players":4}'
+
+# 3. Promote another account. Only an admin can do this.
+curl -s -X PATCH http://localhost:3000/api/users/2 \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"role":"admin"}'
+```
+
+A write without a token returns `401 Authentication required`. The wrong role
+returns `403 Requires role: admin`. Someone else's record returns
+`403 You do not have access to this resource`.
 
 ## Endpoints
 
 ### Games — `/api/games`
+
+Reads are public. Writes need an admin token.
 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
@@ -168,20 +212,25 @@ Example response (`201`):
 
 ### Users — `/api/users`
 
+Account creation is `POST /api/auth/register`. Every route here needs a token:
+the account itself or an admin, except the list and delete, which are admin only.
+
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
 | GET | `/api/users` | — | `200` list (no `password_hash`) |
 | GET | `/api/users/:id` | — | `200` one user |
-| POST | `/api/users` | `username`, `display_name`, `password_hash`, `role` | `201` created user |
-| PUT | `/api/users/:id` | `username`, `display_name` required; `role` optional; `password_hash` is kept when omitted | `200` updated user |
+| PUT | `/api/users/:id` | `username`, `display_name` required; `password` and `role` optional | `200` updated user |
 | PATCH | `/api/users/:id` | Any user fields | `200` updated user |
 | DELETE | `/api/users/:id` | — | `204` (409 if the user has plays) |
 
-Responses never include `password_hash` or `token_version`. Account creation is
-usually done through `POST /api/auth/register`, which hashes the password.
-`POST /api/users` still accepts a `password_hash` directly; Step 3 restricts it.
+Responses never include `password_hash` or `token_version`. Clients send a plain
+`password`; the server hashes it. A password change bumps `token_version`, so
+tokens issued before the change stop working.
 
 ### Play sessions — `/api/plays`
+
+Reads are public. Writes need a token, and a session is managed by the user who
+logged it, or by an admin.
 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
@@ -229,6 +278,8 @@ Example response (`201`):
 Use `?winner=false` to list sessions with no winner. Use `?winner=true` to list sessions with at least one winner.
 
 ### Participants — `/api/plays/:id/participants`
+
+Reads are public. Writes need the session owner or an admin.
 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|

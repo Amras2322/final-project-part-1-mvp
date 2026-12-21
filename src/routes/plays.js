@@ -3,11 +3,15 @@ const { Op } = require('sequelize');
 const {
   sequelize, User, Game, PlaySession, PlayParticipant,
 } = require('../database/models');
+const { authenticate, assertCanManage } = require('../middleware/auth');
 const {
-  httpError, parseId, parseQueryId,
+  httpError, parseId, parseQueryId, rejectUnknownFields,
 } = require('./helpers');
 
 const router = express.Router();
+
+const SESSION_FIELDS = ['play_date', 'notes', 'location', 'game_id'];
+const PARTICIPANT_FIELDS = ['user_id', 'guest_name', 'score', 'faction', 'is_winner'];
 
 const sessionInclude = [
   { association: 'game' },
@@ -84,26 +88,24 @@ router.get('/:id', async (req, res) => {
   res.json(session);
 });
 
-// Validate game_id / logged_by references when a route supplies them.
-async function referencesExist({ game_id, logged_by }) {
+// Validate the game reference when a route supplies one.
+async function referencesExist({ game_id }) {
   if (game_id !== undefined) {
     const game = await Game.findByPk(game_id);
     if (!game) throw httpError(400, 'game_id does not reference an existing game');
   }
-  if (logged_by !== undefined) {
-    const user = await User.findByPk(logged_by);
-    if (!user) throw httpError(400, 'logged_by does not reference an existing user');
-  }
 }
 
 // POST /api/plays — create a session (201)
-router.post('/', async (req, res) => {
+router.post('/', authenticate, async (req, res) => {
+  const body = req.body || {};
+  rejectUnknownFields(body, SESSION_FIELDS);
   const {
-    play_date, notes, location, game_id, logged_by,
-  } = req.body || {};
-  await referencesExist({ game_id, logged_by });
+    play_date, notes, location, game_id,
+  } = body;
+  await referencesExist({ game_id });
   const session = await PlaySession.create({
-    play_date, notes, location, game_id, logged_by,
+    play_date, notes, location, game_id, logged_by: req.user.id,
   });
   const created = await PlaySession.findByPk(session.id, { include: sessionInclude });
   res.status(201).json(created);
@@ -111,46 +113,52 @@ router.post('/', async (req, res) => {
 
 // PUT /api/plays/:id — replace the whole session.
 // play_date and game_id are required. Omitted notes and location are cleared.
-router.put('/:id', async (req, res) => {
+router.put('/:id', authenticate, async (req, res) => {
   const session = await findSessionOr404(req.params.id);
+  assertCanManage(req, session);
+  const body = req.body || {};
+  rejectUnknownFields(body, SESSION_FIELDS);
   const {
-    play_date, notes, location, game_id, logged_by,
-  } = req.body || {};
+    play_date, notes, location, game_id,
+  } = body;
 
   if (!play_date) throw httpError(400, 'play_date is required');
   if (game_id === undefined) throw httpError(400, 'game_id is required');
 
-  await referencesExist({ game_id, logged_by });
+  await referencesExist({ game_id });
   await session.update({
     play_date,
     notes: notes ?? null,
     location: location ?? null,
     game_id,
-    logged_by,
   });
   const updated = await PlaySession.findByPk(session.id, { include: sessionInclude });
   res.json(updated);
 });
 
 // PATCH /api/plays/:id — change only the fields in the body.
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', authenticate, async (req, res) => {
   const session = await findSessionOr404(req.params.id);
+  assertCanManage(req, session);
+  const body = req.body || {};
+  rejectUnknownFields(body, SESSION_FIELDS);
   const {
-    play_date, notes, location, game_id, logged_by,
-  } = req.body || {};
-  await referencesExist({ game_id, logged_by });
+    play_date, notes, location, game_id,
+  } = body;
+  await referencesExist({ game_id });
   await session.update({
-    play_date, notes, location, game_id, logged_by,
+    play_date, notes, location, game_id,
   });
   const updated = await PlaySession.findByPk(session.id, { include: sessionInclude });
   res.json(updated);
 });
 
 // DELETE /api/plays/:id — remove session and its participant rows (204)
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', authenticate, async (req, res) => {
   const id = parseId(req.params.id);
   const session = await PlaySession.findByPk(id);
   if (!session) throw httpError(404, 'Play session not found');
+  assertCanManage(req, session);
   await sequelize.transaction(async (t) => {
     await PlayParticipant.destroy({ where: { session_id: id }, transaction: t });
     await session.destroy({ transaction: t });
@@ -189,11 +197,14 @@ router.get('/:id/participants/:participantId', async (req, res) => {
 });
 
 // POST /api/plays/:id/participants — add a user or a guest to a session (201)
-router.post('/:id/participants', async (req, res) => {
+router.post('/:id/participants', authenticate, async (req, res) => {
   const session = await findSessionOr404(req.params.id);
+  assertCanManage(req, session);
+  const body = req.body || {};
+  rejectUnknownFields(body, PARTICIPANT_FIELDS);
   const {
     user_id, guest_name, score, faction, is_winner,
-  } = req.body || {};
+  } = body;
   await assertUserExists(user_id);
   const participant = await PlayParticipant.create({
     session_id: session.id,
@@ -208,12 +219,15 @@ router.post('/:id/participants', async (req, res) => {
 
 // PUT /api/plays/:id/participants/:participantId — replace one participant.
 // The body must name the player. Omitted score, faction, and is_winner are cleared.
-router.put('/:id/participants/:participantId', async (req, res) => {
+router.put('/:id/participants/:participantId', authenticate, async (req, res) => {
   const session = await findSessionOr404(req.params.id);
+  assertCanManage(req, session);
   const participant = await findParticipantOr404(session.id, req.params.participantId);
+  const body = req.body || {};
+  rejectUnknownFields(body, PARTICIPANT_FIELDS);
   const {
     user_id, guest_name, score, faction, is_winner,
-  } = req.body || {};
+  } = body;
 
   // A full replace must name the player.
   if (user_id === undefined && guest_name === undefined) {
@@ -232,12 +246,15 @@ router.put('/:id/participants/:participantId', async (req, res) => {
 });
 
 // PATCH /api/plays/:id/participants/:participantId — change only the fields in the body.
-router.patch('/:id/participants/:participantId', async (req, res) => {
+router.patch('/:id/participants/:participantId', authenticate, async (req, res) => {
   const session = await findSessionOr404(req.params.id);
+  assertCanManage(req, session);
   const participant = await findParticipantOr404(session.id, req.params.participantId);
+  const body = req.body || {};
+  rejectUnknownFields(body, PARTICIPANT_FIELDS);
   const {
     user_id, guest_name, score, faction, is_winner,
-  } = req.body || {};
+  } = body;
   await assertUserExists(user_id);
   await participant.update({
     user_id, guest_name, score, faction, is_winner,
@@ -246,8 +263,9 @@ router.patch('/:id/participants/:participantId', async (req, res) => {
 });
 
 // DELETE /api/plays/:id/participants/:participantId — remove one participant (204)
-router.delete('/:id/participants/:participantId', async (req, res) => {
+router.delete('/:id/participants/:participantId', authenticate, async (req, res) => {
   const session = await findSessionOr404(req.params.id);
+  assertCanManage(req, session);
   const participant = await findParticipantOr404(session.id, req.params.participantId);
   await participant.destroy();
   res.status(204).end();

@@ -1,5 +1,6 @@
 const express = require('express');
 const { Game, PlaySession } = require('../database/models');
+const { authenticate, requireAdmin } = require('../middleware/auth');
 const { httpError, parseId } = require('./helpers');
 
 const router = express.Router();
@@ -17,8 +18,8 @@ router.get('/:id', async (req, res) => {
   res.json(game);
 });
 
-// POST /api/games — create a game (201)
-router.post('/', async (req, res) => {
+// POST /api/games — create a game (201). Admin only: the catalogue is managed.
+router.post('/', authenticate, requireAdmin, async (req, res) => {
   const {
     title, publisher, min_players, max_players, is_cooperative,
   } = req.body || {};
@@ -36,7 +37,7 @@ async function findGameOr404(idValue) {
 
 // PUT /api/games/:id — replace the whole record.
 // title and both player counts are required. Omitted optional fields are cleared.
-router.put('/:id', async (req, res) => {
+router.put('/:id', authenticate, requireAdmin, async (req, res) => {
   const game = await findGameOr404(req.params.id);
   const {
     title, publisher, min_players, max_players, is_cooperative,
@@ -58,7 +59,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // PATCH /api/games/:id — change only the fields in the body.
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', authenticate, requireAdmin, async (req, res) => {
   const game = await findGameOr404(req.params.id);
   const {
     title, publisher, min_players, max_players, is_cooperative,
@@ -69,8 +70,8 @@ router.patch('/:id', async (req, res) => {
   res.json(game);
 });
 
-// DELETE /api/games/:id — 409 if recorded plays still use this game
-router.delete('/:id', async (req, res) => {
+// DELETE /api/games/:id — admin only. 409 if recorded plays still use this game.
+router.delete('/:id', authenticate, requireAdmin, async (req, res) => {
   const id = parseId(req.params.id);
   const game = await Game.findByPk(id);
   if (!game) throw httpError(404, 'Game not found');

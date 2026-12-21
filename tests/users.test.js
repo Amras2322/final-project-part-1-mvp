@@ -1,139 +1,272 @@
 const request = require('supertest');
 const app = require('../src/app');
 const {
-  resetDatabase, makeUser, makeGame, makeSession, passwordHash, closeDatabase,
+  resetDatabase, makeUser, makeGame, makeSession, passwordHash,
+  tokenFor, auth, closeDatabase,
 } = require('./helpers');
 const { User } = require('../src/database/models');
 
-let john;
+let admin;
+let alice;
+let bob;
+let adminToken;
+let aliceToken;
+let bobToken;
 
 beforeAll(async () => {
   await resetDatabase();
-  john = await makeUser();
-  // John logged a play, so tests cannot delete him.
-  const game = await makeGame();
-  await makeSession(game, john);
+  admin = await makeUser({ username: 'admin', display_name: 'Admin', role: 'admin' });
+  alice = await makeUser({ username: 'alice', display_name: 'Alice' });
+  bob = await makeUser({ username: 'bobby', display_name: 'Bobby' });
+  adminToken = tokenFor(admin);
+  aliceToken = tokenFor(alice);
+  bobToken = tokenFor(bob);
 });
 
 afterAll(closeDatabase);
 
-describe('GET /api/users', () => {
-  test('lists users without password_hash', async () => {
-    const res = await request(app).get('/api/users').expect(200);
-    expect(res.body).toHaveLength(1);
-    expect(res.body[0].username).toBe('john');
+describe('GET /api/users — admin only', () => {
+  test('returns 401 without a token', async () => {
+    await request(app).get('/api/users').expect(401);
+  });
+
+  test('returns 403 for a normal user', async () => {
+    const res = await request(app)
+      .get('/api/users')
+      .set(auth(aliceToken))
+      .expect(403);
+    expect(res.body.error).toMatch(/admin/i);
+  });
+
+  test('lists users for an admin without password hashes', async () => {
+    const res = await request(app)
+      .get('/api/users')
+      .set(auth(adminToken))
+      .expect(200);
+    expect(res.body).toHaveLength(3);
     expect(res.body[0].password_hash).toBeUndefined();
-  });
-
-  test('gets one user by id without password_hash', async () => {
-    const res = await request(app).get(`/api/users/${john.id}`).expect(200);
-    expect(res.body.display_name).toBe('John');
-    expect(res.body.password_hash).toBeUndefined();
-  });
-
-  test('returns 404 for a missing user', async () => {
-    await request(app).get('/api/users/9999').expect(404);
+    expect(res.body[0].token_version).toBeUndefined();
   });
 });
 
-describe('POST /api/users', () => {
-  test('creates a user and returns 201 without password_hash', async () => {
+describe('GET /api/users/:id — self or admin', () => {
+  test('a user reads their own record', async () => {
     const res = await request(app)
-      .post('/api/users')
-      .send({
-        username: 'alex', display_name: 'Alex', password_hash: await passwordHash(),
-      })
-      .expect(201);
-    expect(res.body.username).toBe('alex');
-    expect(res.body.role).toBe('user');
+      .get(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .expect(200);
+    expect(res.body.username).toBe('alice');
     expect(res.body.password_hash).toBeUndefined();
   });
 
-  test('rejects a duplicate username with 409', async () => {
+  test('a user cannot read another account', async () => {
     await request(app)
-      .post('/api/users')
-      .send({
-        username: 'john', display_name: 'Other John', password_hash: await passwordHash(),
-      })
-      .expect(409);
+      .get(`/api/users/${bob.id}`)
+      .set(auth(aliceToken))
+      .expect(403);
   });
 
-  test('rejects missing required fields with 400', async () => {
-    const res = await request(app).post('/api/users').send({}).expect(400);
-    expect(res.body.error).toMatch(/username/i);
+  test('an admin reads any account', async () => {
+    await request(app)
+      .get(`/api/users/${bob.id}`)
+      .set(auth(adminToken))
+      .expect(200);
   });
 
-  test('rejects an unknown role with 400', async () => {
+  test('returns 401 without a token', async () => {
+    await request(app).get(`/api/users/${alice.id}`).expect(401);
+  });
+
+  test('returns 404 for a missing user', async () => {
     await request(app)
-      .post('/api/users')
-      .send({
-        username: 'badrole',
-        display_name: 'Bad',
-        password_hash: await passwordHash(),
-        role: 'superuser',
-      })
+      .get('/api/users/9999')
+      .set(auth(adminToken))
+      .expect(404);
+  });
+
+  test('returns 400 for a bad id', async () => {
+    await request(app)
+      .get('/api/users/abc')
+      .set(auth(adminToken))
       .expect(400);
   });
 });
 
 describe('PATCH /api/users/:id', () => {
-  test('updates display_name', async () => {
+  test('a user updates their own display name', async () => {
     const res = await request(app)
-      .patch(`/api/users/${john.id}`)
-      .send({ display_name: 'Johnny' })
+      .patch(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ display_name: 'Alice Cooper' })
       .expect(200);
-    expect(res.body.display_name).toBe('Johnny');
-    expect(res.body.username).toBe('john');
+    expect(res.body.display_name).toBe('Alice Cooper');
   });
 
-  test('returns 404 for a missing user', async () => {
-    await request(app).patch('/api/users/9999').send({ display_name: 'X' }).expect(404);
+  test('a user cannot update another account', async () => {
+    await request(app)
+      .patch(`/api/users/${bob.id}`)
+      .set(auth(aliceToken))
+      .send({ display_name: 'Not Bob' })
+      .expect(403);
+  });
+
+  test('a user cannot promote themselves', async () => {
+    const res = await request(app)
+      .patch(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ role: 'admin' })
+      .expect(403);
+    expect(res.body.error).toMatch(/admin/i);
+  });
+
+  test('an admin changes another account role', async () => {
+    const res = await request(app)
+      .patch(`/api/users/${bob.id}`)
+      .set(auth(adminToken))
+      .send({ role: 'admin' })
+      .expect(200);
+    expect(res.body.role).toBe('admin');
+
+    // The role is read from the database on every request, so Bob's existing
+    // token now passes an admin check.
+    await request(app)
+      .get('/api/users')
+      .set(auth(bobToken))
+      .expect(200);
+
+    await request(app)
+      .patch(`/api/users/${bob.id}`)
+      .set(auth(adminToken))
+      .send({ role: 'user' })
+      .expect(200);
+  });
+
+  test('an admin cannot change their own role', async () => {
+    const res = await request(app)
+      .patch(`/api/users/${admin.id}`)
+      .set(auth(adminToken))
+      .send({ role: 'user' })
+      .expect(400);
+    expect(res.body.error).toMatch(/own role/i);
+  });
+
+  test('a password change retires old tokens', async () => {
+    const carol = await makeUser({ username: 'carol', display_name: 'Carol' });
+    const carolToken = tokenFor(carol);
+
+    await request(app)
+      .patch(`/api/users/${carol.id}`)
+      .set(auth(carolToken))
+      .send({ password: 'NewPassword9' })
+      .expect(200);
+
+    await request(app)
+      .get('/api/auth/me')
+      .set(auth(carolToken))
+      .expect(401);
+
+    // The new password works.
+    await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'carol', password: 'NewPassword9' })
+      .expect(200);
+  });
+
+  test('rejects a weak password', async () => {
+    await request(app)
+      .patch(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ password: 'short' })
+      .expect(400);
+  });
+
+  test('rejects a raw password_hash', async () => {
+    const res = await request(app)
+      .patch(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ password_hash: await passwordHash() })
+      .expect(400);
+    expect(res.body.error).toMatch(/Unknown field/);
+  });
+
+  test('rejects unknown fields', async () => {
+    await request(app)
+      .patch(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ displayName: 'Wrong Key' })
+      .expect(400);
   });
 });
 
 describe('PUT /api/users/:id', () => {
   test('requires a username and a display name', async () => {
     const res = await request(app)
-      .put(`/api/users/${john.id}`)
+      .put(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
       .send({ display_name: 'Only Name' })
       .expect(400);
     expect(res.body.error).toMatch(/username is required/i);
   });
 
-  test('replaces the profile and keeps the password hash', async () => {
+  test('replaces the profile and keeps the stored password hash', async () => {
     const res = await request(app)
-      .put(`/api/users/${john.id}`)
-      .send({ username: 'john', display_name: 'John' })
+      .put(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ username: 'alice', display_name: 'Alice A.' })
       .expect(200);
-    expect(res.body.role).toBe('user');
-    expect(res.body.password_hash).toBeUndefined();
+    expect(res.body.display_name).toBe('Alice A.');
 
-    // The stored hash survives, so the account still works locally.
-    const stored = await User.scope('withPassword').findByPk(john.id);
+    const stored = await User.scope('withPassword').findByPk(alice.id);
     expect(stored.password_hash).toBeTruthy();
+  });
+});
+
+describe('DELETE /api/users/:id — admin only', () => {
+  test('returns 403 for a normal user', async () => {
+    await request(app)
+      .delete(`/api/users/${bob.id}`)
+      .set(auth(aliceToken))
+      .expect(403);
+  });
+
+  test('returns 409 when the user logged a session', async () => {
+    const game = await makeGame();
+    const logger = await makeUser({ username: 'logger', display_name: 'Logger' });
+    await makeSession(game, logger);
+
+    const res = await request(app)
+      .delete(`/api/users/${logger.id}`)
+      .set(auth(adminToken))
+      .expect(409);
+    expect(res.body.error).toMatch(/recorded play sessions/i);
+  });
+
+  test('deletes a user with no history', async () => {
+    const spare = await makeUser({ username: 'spare', display_name: 'Spare' });
+    await request(app)
+      .delete(`/api/users/${spare.id}`)
+      .set(auth(adminToken))
+      .expect(204);
+    await request(app)
+      .get(`/api/users/${spare.id}`)
+      .set(auth(adminToken))
+      .expect(404);
   });
 
   test('returns 404 for a missing user', async () => {
     await request(app)
-      .put('/api/users/9999')
-      .send({ username: 'ghost', display_name: 'Ghost' })
+      .delete('/api/users/9999')
+      .set(auth(adminToken))
       .expect(404);
   });
 });
 
-describe('DELETE /api/users/:id', () => {
-  test('returns 409 when the user has recorded plays', async () => {
-    await request(app).delete(`/api/users/${john.id}`).expect(409);
-  });
-
-  test('deletes a user with no plays and returns 204', async () => {
-    const created = await request(app)
+describe('POST /api/users is gone', () => {
+  test('returns 404: registration owns account creation', async () => {
+    await request(app)
       .post('/api/users')
-      .send({
-        username: 'temp', display_name: 'Temp', password_hash: await passwordHash(),
-      })
-      .expect(201);
-    await request(app).delete(`/api/users/${created.body.id}`).expect(204);
-    await request(app).get(`/api/users/${created.body.id}`).expect(404);
+      .set(auth(adminToken))
+      .send({ username: 'ghost', display_name: 'Ghost', password: 'Password123' })
+      .expect(404);
   });
 });
