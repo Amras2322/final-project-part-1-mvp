@@ -1,5 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
+const { Op } = require('sequelize');
 const { config } = require('../config');
 const {
   User, PlaySession, PlayParticipant,
@@ -9,6 +10,10 @@ const {
   httpError,
   parseId,
   rejectUnknownFields,
+  parsePagination,
+  paginated,
+  parseSearchTerm,
+  cleanString,
   assertPasswordStrength,
   publicUser,
 } = require('./helpers');
@@ -45,10 +50,54 @@ function assertRoleChangeAllowed(req, targetId, role) {
   }
 }
 
-// GET /api/users — admin only (200)
+// GET /api/users — admin only, paginated. Filters: ?search= ?role=
 router.get('/', authenticate, requireAdmin, async (req, res) => {
-  const users = await User.findAll({ order: [['username', 'ASC']] });
-  res.json(users.map(publicUser));
+  const { page, limit, offset } = parsePagination(req.query);
+  const where = {};
+
+  if (req.query.search !== undefined) {
+    const text = parseSearchTerm(req.query.search);
+    where[Op.or] = [
+      { username: { [Op.like]: `%${text}%` } },
+      { display_name: { [Op.like]: `%${text}%` } },
+    ];
+  }
+
+  if (req.query.role !== undefined) {
+    const role = cleanString(req.query.role);
+    if (!['user', 'admin'].includes(role)) {
+      throw httpError(400, 'Role filter must be user or admin');
+    }
+    where.role = role;
+  }
+
+  const { count, rows } = await User.findAndCountAll({
+    where,
+    order: [['username', 'ASC']],
+    limit,
+    offset,
+  });
+
+  res.json(paginated(rows.map(publicUser), count, { page, limit }));
+});
+
+// GET /api/users/:id/plays — sessions this user logged, paginated.
+// Sessions are public, so this reveals nothing that /api/plays does not.
+router.get('/:id/plays', async (req, res) => {
+  const id = parseId(req.params.id);
+  const user = await User.findByPk(id);
+  if (!user) throw httpError(404, 'User not found');
+
+  const { page, limit, offset } = parsePagination(req.query);
+  const { count, rows } = await PlaySession.findAndCountAll({
+    where: { logged_by: id },
+    include: [{ association: 'game', attributes: ['id', 'title'] }],
+    order: [['play_date', 'DESC'], ['id', 'DESC']],
+    limit,
+    offset,
+  });
+
+  res.json(paginated(rows, count, { page, limit }));
 });
 
 // GET /api/users/:id — the account itself, or any account for an admin (200)

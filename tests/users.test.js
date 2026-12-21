@@ -43,9 +43,58 @@ describe('GET /api/users — admin only', () => {
       .get('/api/users')
       .set(auth(adminToken))
       .expect(200);
-    expect(res.body).toHaveLength(3);
-    expect(res.body[0].password_hash).toBeUndefined();
-    expect(res.body[0].token_version).toBeUndefined();
+    expect(res.body.data).toHaveLength(3);
+    expect(res.body.pagination.total).toBe(3);
+    expect(res.body.data[0].password_hash).toBeUndefined();
+    expect(res.body.data[0].token_version).toBeUndefined();
+  });
+});
+
+describe('GET /api/users — filters and pagination', () => {
+  test('filters by role and searches by name', async () => {
+    const admins = await request(app)
+      .get('/api/users?role=admin')
+      .set(auth(adminToken))
+      .expect(200);
+    expect(admins.body.data).toHaveLength(1);
+
+    const found = await request(app)
+      .get('/api/users?search=alice')
+      .set(auth(adminToken))
+      .expect(200);
+    expect(found.body.data[0].username).toBe('alice');
+  });
+
+  test('rejects an invalid role filter', async () => {
+    await request(app)
+      .get('/api/users?role=superuser')
+      .set(auth(adminToken))
+      .expect(400);
+  });
+
+  test('paginates with page and limit', async () => {
+    const res = await request(app)
+      .get('/api/users?page=2&limit=2')
+      .set(auth(adminToken))
+      .expect(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.pagination.totalPages).toBe(2);
+  });
+});
+
+describe('GET /api/users/:id/plays', () => {
+  test('lists the sessions a user logged', async () => {
+    const game = await makeGame({ title: 'Link Game' });
+    const logger = await makeUser({ username: 'linker', display_name: 'Linker' });
+    await makeSession(game, logger);
+
+    const res = await request(app).get(`/api/users/${logger.id}/plays`).expect(200);
+    expect(res.body.pagination.total).toBe(1);
+    expect(res.body.data[0].game.title).toBe('Link Game');
+  });
+
+  test('returns 404 for a missing user', async () => {
+    await request(app).get('/api/users/9999/plays').expect(404);
   });
 });
 

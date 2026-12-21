@@ -1,14 +1,76 @@
 const express = require('express');
+const { Op } = require('sequelize');
 const { Game, PlaySession } = require('../database/models');
 const { authenticate, requireAdmin } = require('../middleware/auth');
-const { httpError, parseId } = require('./helpers');
+const {
+  httpError, parseId, parsePagination, paginated,
+  parseBooleanFilter, parseSearchTerm, cleanString,
+} = require('./helpers');
 
 const router = express.Router();
 
-// GET /api/games — list all games
+// GET /api/games — paginated list.
+// Filters: ?search= (title or publisher) ?publisher= ?cooperative=true|false
+//          ?players=N (games that support exactly N players)
 router.get('/', async (req, res) => {
-  const games = await Game.findAll({ order: [['title', 'ASC']] });
-  res.json(games);
+  const { page, limit, offset } = parsePagination(req.query);
+  const where = {};
+  const {
+    search, publisher, cooperative, players,
+  } = req.query;
+
+  if (search !== undefined) {
+    const text = parseSearchTerm(search);
+    where[Op.or] = [
+      { title: { [Op.like]: `%${text}%` } },
+      { publisher: { [Op.like]: `%${text}%` } },
+    ];
+  }
+
+  if (publisher !== undefined) {
+    const name = cleanString(publisher);
+    if (!name) throw httpError(400, 'Publisher filter is required');
+    where.publisher = name;
+  }
+
+  if (cooperative !== undefined) {
+    where.is_cooperative = parseBooleanFilter(cooperative, 'cooperative');
+  }
+
+  if (players !== undefined) {
+    const count = Number(players);
+    if (!Number.isInteger(count) || count < 1) {
+      throw httpError(400, 'Invalid players filter, use a whole number of 1 or more');
+    }
+    where.min_players = { [Op.lte]: count };
+    where.max_players = { [Op.gte]: count };
+  }
+
+  const { count, rows } = await Game.findAndCountAll({
+    where,
+    order: [['title', 'ASC']],
+    limit,
+    offset,
+  });
+
+  res.json(paginated(rows, count, { page, limit }));
+});
+
+// GET /api/games/:id/plays — every session recorded for one game, paginated
+router.get('/:id/plays', async (req, res) => {
+  const game = await Game.findByPk(parseId(req.params.id));
+  if (!game) throw httpError(404, 'Game not found');
+
+  const { page, limit, offset } = parsePagination(req.query);
+  const { count, rows } = await PlaySession.findAndCountAll({
+    where: { game_id: game.id },
+    include: [{ association: 'logger', attributes: ['id', 'username', 'display_name'] }],
+    order: [['play_date', 'DESC'], ['id', 'DESC']],
+    limit,
+    offset,
+  });
+
+  res.json(paginated(rows, count, { page, limit }));
 });
 
 // GET /api/games/:id — one game

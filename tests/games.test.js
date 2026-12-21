@@ -34,8 +34,9 @@ afterAll(closeDatabase);
 describe('GET /api/games — public reads', () => {
   test('lists games without a token', async () => {
     const res = await request(app).get('/api/games').expect(200);
-    expect(res.body).toHaveLength(3);
-    expect(res.body.map((g) => g.title)).toContain('Catan');
+    expect(res.body.data).toHaveLength(3);
+    expect(res.body.pagination.total).toBe(3);
+    expect(res.body.data.map((g) => g.title)).toContain('Catan');
   });
 
   test('gets one game by id', async () => {
@@ -51,10 +52,48 @@ describe('GET /api/games — public reads', () => {
     await request(app).get('/api/games/abc').expect(400);
   });
 
-  test('the list ignores no unknown query parameters', async () => {
-    // Filters arrive in Step 4. Until then the list returns every game.
-    const res = await request(app).get('/api/games?cooperative=true').expect(200);
-    expect(res.body).toHaveLength(3);
+  test('paginates with page and limit', async () => {
+    const res = await request(app).get('/api/games?page=2&limit=2').expect(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.pagination).toMatchObject({
+      page: 2, limit: 2, count: 1, total: 3, totalPages: 2,
+    });
+  });
+
+  test('rejects an out-of-range limit and a bad page', async () => {
+    await request(app).get('/api/games?limit=500').expect(400);
+    await request(app).get('/api/games?page=abc').expect(400);
+  });
+
+  test('searches titles and publishers', async () => {
+    const byTitle = await request(app).get('/api/games?search=azu').expect(200);
+    expect(byTitle.body.data).toHaveLength(1);
+    expect(byTitle.body.data[0].title).toBe('Azul');
+
+    const byPublisher = await request(app).get('/api/games?search=z-man').expect(200);
+    expect(byPublisher.body.data[0].title).toBe('Pandemic');
+  });
+
+  test('filters by cooperative flag and player count', async () => {
+    const coop = await request(app).get('/api/games?cooperative=true').expect(200);
+    expect(coop.body.data.map((g) => g.title)).toEqual(['Pandemic']);
+
+    const five = await request(app).get('/api/games?players=5').expect(200);
+    expect(five.body.data).toHaveLength(0);
+  });
+
+  test('rejects an invalid cooperative filter', async () => {
+    await request(app).get('/api/games?cooperative=maybe').expect(400);
+  });
+
+  test('lists the plays recorded for one game', async () => {
+    const res = await request(app).get(`/api/games/${catan.id}/plays`).expect(200);
+    expect(res.body.pagination.total).toBe(1);
+    expect(res.body.data[0].game_id).toBe(catan.id);
+  });
+
+  test('returns 404 for the plays of a missing game', async () => {
+    await request(app).get('/api/games/9999/plays').expect(404);
   });
 });
 

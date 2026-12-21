@@ -42,7 +42,7 @@ Prerequisites: Node.js 20.17 or newer.
 | `npm run setup` | Create database tables |
 | `npm run seed` | Drop tables, recreate them, insert sample data |
 | `npm start` | Start the API server on `PORT` (default 3000) |
-| `npm test` | Run the Jest test suite (134 tests, in-memory database) |
+| `npm test` | Run the Jest test suite (149 tests, in-memory database) |
 
 ## Project structure
 
@@ -87,6 +87,9 @@ Seed data holds 4 users, 5 games, 8 play sessions, and 24 participants. It shows
   omitted optional field is cleared to `null` or to its default.
 - **`PATCH` changes only the fields you send.** Every other field keeps its value.
 - Errors use one shape: `{ "error": "message" }`.
+- Every list is paginated: `?page=1&limit=20`, limit 1 to 100. A list answers
+  `{ "data": [...], "pagination": { page, limit, count, total, totalPages } }`.
+  Single records answer as a plain object.
 
 | Status | Meaning |
 |---|---|
@@ -94,6 +97,20 @@ Seed data holds 4 users, 5 games, 8 play sessions, and 24 participants. It shows
 | `404` | Missing record or unknown route |
 | `409` | Duplicate username or title; the same player twice in one session; delete blocked by recorded plays |
 | `500` | Database or unexpected error (details stay server-side) |
+
+List queries:
+
+| Request | Returns |
+|---|---|
+| `GET /api/games?search=catan` | Games whose title or publisher contains "catan" |
+| `GET /api/games?cooperative=true` | Cooperative games only |
+| `GET /api/games?players=5` | Games that support exactly five players |
+| `GET /api/games/3/plays` | Sessions recorded for game 3 |
+| `GET /api/plays?winner=false` | Sessions with no winner |
+| `GET /api/plays?date_from=2026-12-01&date_to=2026-12-31` | Sessions in December |
+| `GET /api/plays?search=cafe` | Sessions whose notes or location contain "cafe" |
+| `GET /api/users?role=admin&search=keeg` | Admin accounts matching "keeg" (admin token) |
+| `GET /api/users/2/plays` | Sessions user 2 logged |
 
 ## Authentication
 
@@ -191,8 +208,9 @@ Reads are public. Writes need an admin token.
 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
-| GET | `/api/games` | — | `200` list of games |
+| GET | `/api/games` | `search`, `publisher`, `cooperative`, `players`, `page`, `limit` | `200` paginated games |
 | GET | `/api/games/:id` | — | `200` one game |
+| GET | `/api/games/:id/plays` | `page`, `limit` | `200` paginated sessions for one game |
 | POST | `/api/games` | `title`, `publisher`, `min_players`, `max_players`, `is_cooperative` | `201` created game |
 | PUT | `/api/games/:id` | `title`, `min_players`, `max_players` required; `publisher`, `is_cooperative` optional | `200` updated game |
 | PATCH | `/api/games/:id` | Any game fields | `200` updated game |
@@ -217,8 +235,9 @@ the account itself or an admin, except the list and delete, which are admin only
 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
-| GET | `/api/users` | — | `200` list (no `password_hash`) |
+| GET | `/api/users` | `search`, `role`, `page`, `limit` | `200` paginated list (no `password_hash`) |
 | GET | `/api/users/:id` | — | `200` one user |
+| GET | `/api/users/:id/plays` | `page`, `limit` | `200` paginated sessions that user logged |
 | PUT | `/api/users/:id` | `username`, `display_name` required; `password` and `role` optional | `200` updated user |
 | PATCH | `/api/users/:id` | Any user fields | `200` updated user |
 | DELETE | `/api/users/:id` | — | `204` (409 if the user has plays) |
@@ -234,7 +253,7 @@ logged it, or by an admin.
 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
-| GET | `/api/plays` | Filters: `game_id`, `logged_by`, `player_id`, `winner`, `date` | `200` list, newest first |
+| GET | `/api/plays` | `game_id`, `logged_by`, `player_id`, `winner`, `date`, `date_from`, `date_to`, `search`, `page`, `limit` | `200` paginated list, newest first |
 | GET | `/api/plays/:id` | — | `200` session with game, logger, participants |
 | POST | `/api/plays` | `play_date`, `notes`, `location`, `game_id`, `logged_by` | `201` created session |
 | PUT | `/api/plays/:id` | `play_date`, `game_id` required; `notes`, `location` optional | `200` updated session |
@@ -283,7 +302,7 @@ Reads are public. Writes need the session owner or an admin.
 
 | Method | Path | Body / parameters | Success |
 |---|---|---|---|
-| GET | `/api/plays/:id/participants` | — | `200` participants of one session |
+| GET | `/api/plays/:id/participants` | `page`, `limit` | `200` paginated participants of one session |
 | GET | `/api/plays/:id/participants/:participantId` | — | `200` one participant (404 when the id belongs to another session) |
 | POST | `/api/plays/:id/participants` | `user_id` or `guest_name`, plus `score`, `faction`, `is_winner` | `201` created participant |
 | PUT | `/api/plays/:id/participants/:participantId` | `user_id` or `guest_name` required; `score`, `faction`, `is_winner` optional | `200` updated participant |

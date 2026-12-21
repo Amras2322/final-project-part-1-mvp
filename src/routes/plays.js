@@ -6,6 +6,7 @@ const {
 const { authenticate, assertCanManage } = require('../middleware/auth');
 const {
   httpError, parseId, parseQueryId, rejectUnknownFields,
+  parsePagination, paginated, parseBooleanFilter, parseDateFilter, parseSearchTerm,
 } = require('./helpers');
 
 const router = express.Router();
@@ -25,11 +26,15 @@ async function findSessionOr404(idValue) {
   return session;
 }
 
-// GET /api/plays — list sessions, newest first.
-// Optional filters: ?game_id= ?logged_by= ?player_id= ?winner=true|false ?date=YYYY-MM-DD
+// GET /api/plays — paginated list, newest first.
+// Filters: ?game_id= ?logged_by= ?player_id= ?winner=true|false
+//          ?date=YYYY-MM-DD ?date_from= ?date_to= ?search= (notes or location)
 router.get('/', async (req, res) => {
+  const { page, limit, offset } = parsePagination(req.query);
   const where = {};
-  const { game_id, logged_by, player_id, winner, date } = req.query;
+  const {
+    game_id, logged_by, player_id, winner, date, date_from, date_to, search,
+  } = req.query;
 
   if (game_id !== undefined) where.game_id = parseQueryId(game_id, 'game_id');
   if (logged_by !== undefined) where.logged_by = parseQueryId(logged_by, 'logged_by');
@@ -47,16 +52,14 @@ router.get('/', async (req, res) => {
   }
 
   if (winner !== undefined) {
-    if (winner !== 'true' && winner !== 'false') {
-      throw httpError(400, 'Invalid winner filter, use true or false');
-    }
+    const wantsWinner = parseBooleanFilter(winner, 'winner');
     // Sessions that have at least one winner. winner=false means zero winners.
     const rows = await PlayParticipant.findAll({
       attributes: ['session_id'],
       where: { is_winner: true },
     });
     const winnerSessionIds = [...new Set(rows.map((r) => r.session_id))];
-    if (winner === 'true') {
+    if (wantsWinner) {
       idFilters.push({ [Op.in]: winnerSessionIds });
     } else if (winnerSessionIds.length > 0) {
       idFilters.push({ [Op.notIn]: winnerSessionIds });
@@ -67,19 +70,37 @@ router.get('/', async (req, res) => {
     where.id = { [Op.and]: idFilters };
   }
 
-  if (date !== undefined) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      throw httpError(400, 'Invalid date filter, use YYYY-MM-DD');
-    }
-    where.play_date = date;
+  if (search !== undefined) {
+    const text = parseSearchTerm(search);
+    where[Op.or] = [
+      { notes: { [Op.like]: `%${text}%` } },
+      { location: { [Op.like]: `%${text}%` } },
+    ];
   }
 
-  const plays = await PlaySession.findAll({
+  if (date !== undefined) {
+    if (date_from !== undefined || date_to !== undefined) {
+      throw httpError(400, 'Use either date or date_from/date_to, not both');
+    }
+    where.play_date = parseDateFilter(date, 'date');
+  } else if (date_from !== undefined || date_to !== undefined) {
+    const range = {};
+    if (date_from !== undefined) range[Op.gte] = parseDateFilter(date_from, 'date_from');
+    if (date_to !== undefined) range[Op.lte] = parseDateFilter(date_to, 'date_to');
+    where.play_date = range;
+  }
+
+  const { count, rows } = await PlaySession.findAndCountAll({
     where,
     include: sessionInclude,
-    order: [['play_date', 'DESC']],
+    order: [['play_date', 'DESC'], ['id', 'DESC']],
+    limit,
+    offset,
+    // include + findAndCountAll needs distinct rows for an accurate total.
+    distinct: true,
   });
-  res.json(plays);
+
+  res.json(paginated(rows, count, { page, limit }));
 });
 
 // GET /api/plays/:id — one session with game, logger, and participants
@@ -183,10 +204,20 @@ async function assertUserExists(userId) {
   }
 }
 
-// GET /api/plays/:id/participants — list one session's participants
+// GET /api/plays/:id/participants — paginated participants of one session
 router.get('/:id/participants', async (req, res) => {
   const session = await findSessionOr404(req.params.id);
-  res.json(session.participants);
+  const { page, limit, offset } = parsePagination(req.query);
+
+  const { count, rows } = await PlayParticipant.findAndCountAll({
+    where: { session_id: session.id },
+    include: [{ association: 'user', attributes: ['id', 'username', 'display_name'] }],
+    order: [['id', 'ASC']],
+    limit,
+    offset,
+  });
+
+  res.json(paginated(rows, count, { page, limit }));
 });
 
 // GET /api/plays/:id/participants/:participantId — single participant

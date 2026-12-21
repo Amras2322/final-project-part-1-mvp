@@ -45,8 +45,9 @@ afterAll(closeDatabase);
 describe('GET /api/plays — public reads', () => {
   test('lists sessions newest first', async () => {
     const res = await request(app).get('/api/plays').expect(200);
-    expect(res.body).toHaveLength(2);
-    expect(res.body[0].id).toBe(catanSession.id);
+    expect(res.body.data).toHaveLength(2);
+    expect(res.body.pagination.total).toBe(2);
+    expect(res.body.data[0].id).toBe(catanSession.id);
   });
 
   test('includes game, logger, and participants', async () => {
@@ -59,27 +60,60 @@ describe('GET /api/plays — public reads', () => {
 
   test('filters by game_id', async () => {
     const res = await request(app).get(`/api/plays?game_id=${azul.id}`).expect(200);
-    expect(res.body).toHaveLength(1);
+    expect(res.body.data).toHaveLength(1);
   });
 
   test('filters by logged_by', async () => {
     const res = await request(app).get(`/api/plays?logged_by=${owner.id}`).expect(200);
-    expect(res.body).toHaveLength(2);
+    expect(res.body.data).toHaveLength(2);
   });
 
   test('filters by player_id', async () => {
     const res = await request(app).get(`/api/plays?player_id=${other.id}`).expect(200);
-    expect(res.body).toHaveLength(1);
+    expect(res.body.data).toHaveLength(1);
   });
 
   test('filters by winner', async () => {
     const res = await request(app).get('/api/plays?winner=false').expect(200);
-    expect(res.body).toHaveLength(0);
+    expect(res.body.data).toHaveLength(0);
   });
 
   test('filters by exact date', async () => {
     const exact = await request(app).get('/api/plays?date=2026-12-01').expect(200);
-    expect(exact.body).toHaveLength(1);
+    expect(exact.body.data).toHaveLength(1);
+  });
+
+  test('paginates with page and limit', async () => {
+    const res = await request(app).get('/api/plays?page=2&limit=1').expect(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.pagination).toMatchObject({
+      page: 2, limit: 1, count: 1, total: 2, totalPages: 2,
+    });
+  });
+
+  test('filters by date range', async () => {
+    const res = await request(app)
+      .get('/api/plays?date_from=2026-11-15&date_to=2026-12-15')
+      .expect(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].id).toBe(catanSession.id);
+  });
+
+  test('rejects a date filter combined with a range', async () => {
+    await request(app)
+      .get('/api/plays?date=2026-12-01&date_from=2026-11-01')
+      .expect(400);
+  });
+
+  test('searches notes and location', async () => {
+    const res = await request(app).get('/api/plays?search=cafe').expect(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].id).toBe(azulSession.id);
+  });
+
+  test('rejects invalid pagination', async () => {
+    await request(app).get('/api/plays?limit=0').expect(400);
+    await request(app).get('/api/plays?page=0').expect(400);
   });
 
   test('rejects invalid filters', async () => {
@@ -248,14 +282,14 @@ describe('participant reads — public', () => {
     const res = await request(app)
       .get(`/api/plays/${catanSession.id}/participants`)
       .expect(200);
-    expect(res.body.map((p) => p.guest_name)).toContain('Riley');
+    expect(res.body.data.map((p) => p.guest_name)).toContain('Riley');
   });
 
   test('gets one participant by id', async () => {
     const list = await request(app)
       .get(`/api/plays/${catanSession.id}/participants`)
       .expect(200);
-    const first = list.body[0];
+    const first = list.body.data[0];
 
     const res = await request(app)
       .get(`/api/plays/${catanSession.id}/participants/${first.id}`)
@@ -269,7 +303,7 @@ describe('participant reads — public', () => {
       .expect(200);
 
     await request(app)
-      .get(`/api/plays/${azulSession.id}/participants/${list.body[0].id}`)
+      .get(`/api/plays/${azulSession.id}/participants/${list.body.data[0].id}`)
       .expect(404);
   });
 
@@ -387,7 +421,7 @@ describe('participant writes — owner or admin', () => {
       .expect(200);
 
     await request(app)
-      .delete(`/api/plays/${catanSession.id}/participants/${list.body[0].id}`)
+      .delete(`/api/plays/${catanSession.id}/participants/${list.body.data[0].id}`)
       .set(auth(otherToken))
       .expect(403);
   });

@@ -56,6 +56,60 @@ function cleanString(value) {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+const MAX_LIMIT = 100;
+const DEFAULT_LIMIT = 20;
+
+// ?page=1&limit=20 — validated here, so SQL never sees junk.
+function parsePagination(query) {
+  const page = query.page === undefined ? 1 : Number(query.page);
+  if (!Number.isInteger(page) || page < 1) {
+    throw httpError(400, 'Invalid page, use a whole number of 1 or more');
+  }
+
+  const limit = query.limit === undefined ? DEFAULT_LIMIT : Number(query.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+    throw httpError(400, `Invalid limit, use a whole number from 1 to ${MAX_LIMIT}`);
+  }
+
+  return { page, limit, offset: (page - 1) * limit };
+}
+
+// One response shape for every paginated list.
+function paginated(rows, total, { page, limit }) {
+  return {
+    data: rows,
+    pagination: {
+      page,
+      limit,
+      count: rows.length,
+      total,
+      totalPages: Math.ceil(total / limit) || 0,
+    },
+  };
+}
+
+// Query booleans accept true or false only.
+function parseBooleanFilter(value, name) {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  throw httpError(400, `Invalid ${name} filter, use true or false`);
+}
+
+// Query dates accept YYYY-MM-DD only.
+function parseDateFilter(value, name) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw httpError(400, `Invalid ${name} filter, use YYYY-MM-DD`);
+  }
+  return value;
+}
+
+// Search text must be present. The wildcards are added by the caller.
+function parseSearchTerm(value) {
+  const text = cleanString(value);
+  if (!text) throw httpError(400, 'Search text is required');
+  return text;
+}
+
 // Never send password_hash or token_version to a client.
 function publicUser(user) {
   const values = user.toJSON ? user.toJSON() : { ...user };
@@ -70,6 +124,11 @@ module.exports = {
   parseQueryId,
   rejectUnknownFields,
   assertPasswordStrength,
+  parsePagination,
+  paginated,
+  parseBooleanFilter,
+  parseDateFilter,
+  parseSearchTerm,
   cleanString,
   publicUser,
 };
