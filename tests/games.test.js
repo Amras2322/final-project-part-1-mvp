@@ -243,3 +243,34 @@ describe('DELETE /api/games/:id — admin only', () => {
     await request(app).get(`/api/games/${spare.id}`).expect(404);
   });
 });
+
+describe('query edge cases', () => {
+  test('rejects an empty search term', async () => {
+    const res = await request(app).get('/api/games?search=').expect(400);
+    expect(res.body.error).toMatch(/Search text is required/);
+  });
+
+  test('rejects an empty publisher filter', async () => {
+    await request(app).get('/api/games?publisher=').expect(400);
+  });
+
+  test('rejects a non-numeric players filter', async () => {
+    await request(app).get('/api/games?players=abc').expect(400);
+  });
+
+  test('a page past the end returns no rows but keeps the total', async () => {
+    const res = await request(app).get('/api/games?page=99').expect(200);
+    expect(res.body.data).toEqual([]);
+    // Four games exist by now: three from setup and one created above.
+    expect(res.body.pagination.total).toBe(4);
+  });
+
+  test('rejects a non-boolean is_cooperative on PATCH', async () => {
+    const res = await request(app)
+      .patch(`/api/games/${azul.id}`)
+      .set(auth(adminToken))
+      .send({ is_cooperative: 'yes' })
+      .expect(400);
+    expect(res.body.error).toMatch(/true or false/i);
+  });
+});

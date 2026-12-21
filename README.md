@@ -42,7 +42,8 @@ Prerequisites: Node.js 20.17 or newer.
 | `npm run setup` | Create database tables |
 | `npm run seed` | Drop tables, recreate them, insert sample data |
 | `npm start` | Start the API server on `PORT` (default 3000) |
-| `npm test` | Run the Jest test suite (149 tests, in-memory database) |
+| `npm test` | Run the Jest test suite (in-memory database) |
+| `npm run test:coverage` | Run the tests and print a coverage report |
 
 ## Project structure
 
@@ -311,12 +312,26 @@ Reads are public. Writes need the session owner or an admin.
 
 ## Tests
 
-Run `npm test`. The suite holds 55 tests in 4 files (games, users, plays, app-level errors).
-Tests use an in-memory SQLite database. They never touch the dev database.
+Run `npm test`. The suite holds 172 tests in 6 files:
+
+| File | Covers |
+|---|---|
+| `tests/auth.test.js` | Register, login, token edge cases, logout |
+| `tests/authz.test.js` | Roles, ownership, admin override |
+| `tests/users.test.js` | Accounts, role changes, deletes |
+| `tests/games.test.js` | Game CRUD, search, filters, pagination |
+| `tests/plays.test.js` | Sessions and participants, ownership, filters |
+| `tests/app.test.js` | Health check, unknown route, malformed JSON |
+
+Tests use an in-memory SQLite database and a test JWT secret. They never touch
+the development database or a local `.env` file.
+
+`npm run test:coverage` prints the coverage report. Current state: 95% of
+statements and 85% of branches.
 
 ## Postman
 
-Collection file: `postman/board-game-tracker.postman_collection.json` (34 requests, 6 folders).
+Collection file: `postman/board-game-tracker.postman_collection.json` (39 requests, 6 folders).
 
 Public Postman collection + documentation available [here.](https://documenter.getpostman.com/view/60204166/2sBYPy2BRx)
 

@@ -1,7 +1,7 @@
 const request = require('supertest');
 const app = require('../src/app');
 const {
-  resetDatabase, makeUser, makeGame, makeSession, passwordHash,
+  resetDatabase, makeUser, makeGame, makeSession, makeParticipant, passwordHash,
   tokenFor, auth, closeDatabase,
 } = require('./helpers');
 const { User } = require('../src/database/models');
@@ -317,5 +317,71 @@ describe('POST /api/users is gone', () => {
       .set(auth(adminToken))
       .send({ username: 'ghost', display_name: 'Ghost', password: 'Password123' })
       .expect(404);
+  });
+});
+
+describe('role changes through PUT', () => {
+  test('an admin changes another role with PUT', async () => {
+    const res = await request(app)
+      .put(`/api/users/${bob.id}`)
+      .set(auth(adminToken))
+      .send({ username: 'bobby', display_name: 'Bobby', role: 'admin' })
+      .expect(200);
+    expect(res.body.role).toBe('admin');
+
+    await request(app)
+      .put(`/api/users/${bob.id}`)
+      .set(auth(adminToken))
+      .send({ username: 'bobby', display_name: 'Bobby', role: 'user' })
+      .expect(200);
+  });
+
+  test('an admin cannot change their own role with PUT', async () => {
+    await request(app)
+      .put(`/api/users/${admin.id}`)
+      .set(auth(adminToken))
+      .send({ username: 'admin', display_name: 'Admin', role: 'user' })
+      .expect(400);
+  });
+
+  test('a normal user cannot change a role with PUT', async () => {
+    await request(app)
+      .put(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ username: 'alice', display_name: 'Alice A.', role: 'admin' })
+      .expect(403);
+  });
+});
+
+describe('account edge cases', () => {
+  test('rejects a duplicate username on PATCH with 409', async () => {
+    await request(app)
+      .patch(`/api/users/${alice.id}`)
+      .set(auth(aliceToken))
+      .send({ username: 'bobby' })
+      .expect(409);
+  });
+
+  test('rejects an invalid role value', async () => {
+    const res = await request(app)
+      .patch(`/api/users/${bob.id}`)
+      .set(auth(adminToken))
+      .send({ role: 'superuser' })
+      .expect(400);
+    expect(res.body.error).toMatch(/user or admin/);
+  });
+
+  test('refuses to delete a user who only played', async () => {
+    const game = await makeGame({ title: 'Only Played Game' });
+    const logger = await makeUser({ username: 'onlylogger', display_name: 'Only Logger' });
+    const player = await makeUser({ username: 'onlyplayer', display_name: 'Only Player' });
+    const session = await makeSession(game, logger);
+    await makeParticipant(session, { user_id: player.id, guest_name: null });
+
+    const res = await request(app)
+      .delete(`/api/users/${player.id}`)
+      .set(auth(adminToken))
+      .expect(409);
+    expect(res.body.error).toMatch(/recorded play sessions/i);
   });
 });

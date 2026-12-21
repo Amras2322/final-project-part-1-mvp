@@ -426,3 +426,37 @@ describe('participant writes — owner or admin', () => {
       .expect(403);
   });
 });
+
+describe('write-path errors', () => {
+  test('PATCH rejects an impossible play_date', async () => {
+    const res = await request(app)
+      .patch(`/api/plays/${azulSession.id}`)
+      .set(auth(ownerToken))
+      .send({ play_date: '2026-02-31' })
+      .expect(400);
+    expect(res.body.error).toMatch(/valid date/i);
+  });
+
+  test('PATCH rejects an unknown game_id', async () => {
+    await request(app)
+      .patch(`/api/plays/${azulSession.id}`)
+      .set(auth(ownerToken))
+      .send({ game_id: 9999 })
+      .expect(400);
+  });
+
+  test('rejects an empty search term', async () => {
+    const res = await request(app).get('/api/plays?search=').expect(400);
+    expect(res.body.error).toMatch(/Search text is required/);
+  });
+
+  test('participant PUT rejects both a user and a guest', async () => {
+    const extra = await makeParticipant(azulSession, { guest_name: 'Both Test' });
+
+    await request(app)
+      .put(`/api/plays/${azulSession.id}/participants/${extra.id}`)
+      .set(auth(ownerToken))
+      .send({ user_id: other.id, guest_name: 'Both Test' })
+      .expect(400);
+  });
+});

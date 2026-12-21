@@ -2,7 +2,7 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const app = require('../src/app');
 const {
-  resetDatabase, closeDatabase, TEST_PASSWORD,
+  resetDatabase, makeUser, tokenFor, auth, closeDatabase, TEST_PASSWORD,
 } = require('./helpers');
 const { ISSUER } = require('../src/utils/token');
 
@@ -241,5 +241,108 @@ describe('POST /api/auth/logout', () => {
 
   test('returns 401 without a token', async () => {
     await request(app).post('/api/auth/logout').expect(401);
+  });
+});
+
+describe('token edge cases', () => {
+  let token;
+
+  beforeAll(async () => {
+    await request(app)
+      .post('/api/auth/register')
+      .send({ username: 'edgeuser', display_name: 'Edge User', password: TEST_PASSWORD })
+      .expect(201);
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'edgeuser', password: TEST_PASSWORD })
+      .expect(200);
+    token = login.body.token;
+  });
+
+  test('a non-Bearer scheme returns 401', async () => {
+    const res = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', 'Basic abc123')
+      .expect(401);
+    expect(res.body.error).toBe('Authentication required');
+  });
+
+  test('a bare Bearer header returns 401', async () => {
+    const res = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', 'Bearer')
+      .expect(401);
+    expect(res.body.error).toBe('Authentication required');
+  });
+
+  test('the token of a deleted account returns 401', async () => {
+    const admin = await makeUser({ username: 'edgeadmin', display_name: 'Edge Admin', role: 'admin' });
+    const victim = await makeUser({ username: 'edgevictim', display_name: 'Edge Victim' });
+    const victimToken = tokenFor(victim);
+
+    await request(app)
+      .get('/api/auth/me')
+      .set(auth(victimToken))
+      .expect(200);
+
+    await request(app)
+      .delete(`/api/users/${victim.id}`)
+      .set(auth(tokenFor(admin)))
+      .expect(204);
+
+    await request(app)
+      .get('/api/auth/me')
+      .set(auth(victimToken))
+      .expect(401);
+  });
+
+  test('logging out twice returns 401 the second time', async () => {
+    await request(app)
+      .post('/api/auth/logout')
+      .set(auth(token))
+      .expect(204);
+
+    await request(app)
+      .post('/api/auth/logout')
+      .set(auth(token))
+      .expect(401);
+  });
+
+  test('an expired token fails a protected write', async () => {
+    const expired = jwt.sign(
+      { sub: '1', ver: 0 },
+      process.env.JWT_SECRET,
+      { algorithm: 'HS256', issuer: ISSUER, expiresIn: '-1s' },
+    );
+    await request(app)
+      .post('/api/plays')
+      .set(auth(expired))
+      .send({ play_date: '2026-12-01', game_id: 1 })
+      .expect(401);
+  });
+});
+
+describe('registration and login bounds', () => {
+  test('accepts a password of exactly 8 characters', async () => {
+    await request(app)
+      .post('/api/auth/register')
+      .send({ username: 'eightpass', display_name: 'Eight Pass', password: 'Abc12345' })
+      .expect(201);
+  });
+
+  test('rejects a password over 72 bytes', async () => {
+    const longPassword = `A1${'x'.repeat(71)}`;
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ username: 'longpass', display_name: 'Long Pass', password: longPassword })
+      .expect(400);
+    expect(res.body.error).toMatch(/at most 72 bytes/);
+  });
+
+  test('rejects an empty password on login', async () => {
+    await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'edgeuser', password: '' })
+      .expect(400);
   });
 });
