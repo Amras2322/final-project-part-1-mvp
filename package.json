@@ -1,7 +1,7 @@
 {
   "name": "final-project-part-1-mvp",
   "version": "1.0.0",
-  "description": "A REST API to track board game plays: who played, with whom, and who won. Supports named guests (players without accounts) and zero, one, or multiple winners per game \u2014 ties, cooperative wins, and unfinished matches included.",
+  "description": "A REST API to track board game plays: who played, with whom, and who won. Supports named guests (players without accounts) and zero, one, or multiple winners per game — ties, cooperative wins, and unfinished matches included.",
   "main": "src/server.js",
   "scripts": {
     "setup": "node scripts/setup.js",
@@ -34,6 +34,8 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "pg-hstore": "^2.3.4",
     "sequelize": "^6.37.8",
     "sqlite3": "^6.0.1"
   },

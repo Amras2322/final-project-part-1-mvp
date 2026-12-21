@@ -312,7 +312,7 @@ Reads are public. Writes need the session owner or an admin.
 
 ## Tests
 
-Run `npm test`. The suite holds 172 tests in 6 files:
+Run `npm test`. The suite holds 173 tests in 6 files:
 
 | File | Covers |
 |---|---|
@@ -347,4 +347,61 @@ Result: 34 requests, 34 assertions passed, exit code 0.
 
 NOTE: Folder order matters: run the Cleanup folder last. It deletes the test session.
 
+## Deployment
 
+The API runs on Render: a Node web service plus a PostgreSQL database. Both are
+created in the Render dashboard.
+
+### 1. Create the database
+
+1. In the dashboard, choose **New → PostgreSQL**.
+2. Name it `board-game-tracker-db`. Set the database name and user to `boardgame`.
+3. Pick the region closest to you. Pick the plan you want.
+4. Click **Create Database** and wait for the status to read **Available**.
+5. Open the database and copy the **Internal Database URL**. Keep it for step 3.
+
+### 2. Create the web service
+
+1. Choose **New → Web Service**, then select this repository.
+2. Name it `board-game-tracker-api`. Runtime **Node**. Branch `main`.
+3. Set the region to match the database. Set the plan you want.
+4. Build command: `npm ci`. Start command: `npm start`.
+5. Under **Advanced**, set the health check path to `/api/health`.
+6. Click **Create Web Service**. The first deploy starts at once.
+
+### 3. Set the environment variables
+
+Open the service, then **Environment**. Add each row, then save. Render redeploys.
+
+- `NODE_ENV` = `production`
+- `JWT_SECRET` = a long random value, at least 16 characters
+  (`openssl rand -hex 32` prints one)
+- `JWT_EXPIRES_IN` = `1h`
+- `BCRYPT_ROUNDS` = `10`
+- `DATABASE_URL` = the internal database URL from step 1
+- `DB_SSL` = `false`, because the internal connection needs no SSL
+
+The database page also has an **Add from database** shortcut that fills
+`DATABASE_URL` for you.
+
+### 4. Check the deploy
+
+1. Wait for the log to show `Server listening on port 3000 (production)`.
+2. Open `https://<your-service>.onrender.com/api/health`. It must answer
+   `{"status":"ok","env":"production"}`.
+3. Open the service's **Shell** tab and load sample data once:
+
+   ```bash
+   npm run seed
+   ```
+
+### Production notes
+
+- SQLite resets whenever a Render image resets. PostgreSQL keeps the data.
+- `npm run seed` drops and recreates the tables. Run it once, before real data.
+- A free PostgreSQL instance expires after about 30 days. Use a paid plan for
+  long-term storage.
+- A free web service sleeps after inactivity, so the next request takes up to a
+  minute. Warm it before a demo.
+- Every push to `main` redeploys. The server creates missing tables on boot and
+  never drops data.

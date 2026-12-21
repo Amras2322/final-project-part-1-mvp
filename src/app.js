@@ -1,4 +1,5 @@
 const express = require('express');
+const { config } = require('./config');
 const logger = require('./middleware/logger');
 const errorHandler = require('./middleware/errorHandler');
 const authRouter = require('./routes/auth');
@@ -11,6 +12,12 @@ const app = express();
 // Middleware order matters: log first, then parse bodies, then routes.
 app.use(logger);
 app.use(express.json());
+
+// Health check for Render. It answers before the database is touched, so a
+// redeploy can report "up" while the connection pool warms.
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', env: config.env });
+});
 
 app.use('/api/auth', authRouter);
 app.use('/api/games', gamesRouter);

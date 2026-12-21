@@ -5,6 +5,13 @@ const { resetDatabase, closeDatabase } = require('./helpers');
 beforeAll(resetDatabase);
 afterAll(closeDatabase);
 
+describe('GET /api/health', () => {
+  test('answers without a token and without the database', async () => {
+    const res = await request(app).get('/api/health').expect(200);
+    expect(res.body.status).toBe('ok');
+  });
+});
+
 describe('App-level middleware and errors', () => {
   test('returns JSON 404 for an unknown route', async () => {
     const res = await request(app).get('/api/nope').expect(404);

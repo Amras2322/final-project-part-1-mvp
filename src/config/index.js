@@ -19,6 +19,11 @@ const config = {
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
   bcryptRounds: positiveInt(process.env.BCRYPT_ROUNDS, 10),
+
+  // Database. DATABASE_URL switches the app from SQLite to PostgreSQL.
+  databaseUrl: process.env.DATABASE_URL || '',
+  dbStorage: process.env.DB_STORAGE || './instance/app.db',
+  dbSsl: process.env.DB_SSL === 'true',
 };
 
 // Called at server start and whenever a token is signed or verified.
